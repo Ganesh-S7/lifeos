@@ -1,0 +1,183 @@
+import "./helpers/register-typescript.mjs";
+import "dotenv/config";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import test from "node:test";
+import { PrismaMariaDb } from "@prisma/adapter-mariadb";
+
+test("Career applications against local MySQL", {
+    skip: process.env.LIFEOS_TEST_MYSQL_CAREER !== "1",
+    timeout: 60_000,
+}, async (t) => {
+    const url = new URL(process.env.DATABASE_URL ?? "");
+    assert.notEqual(process.env.NODE_ENV, "production");
+    assert.ok(url.protocol === "mysql:" && url.hostname === "localhost" &&
+        (url.port || "3306") === "3306" && url.pathname === "/lifeos" && !url.search && !url.hash,
+    "Career integration tests require localhost:3306/lifeos over TCP.");
+    for (const { address } of await lookup("localhost", { all: true })) {
+        assert.ok(["127.0.0.1", "::1"].includes(address));
+    }
+
+    const { PrismaClient } = await import("../src/generated/prisma/client.ts");
+    const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
+    const {
+        createCareerApplication, readCareerApplication, listCareerApplications,
+        setCareerApplicationArchived, changeCareerApplicationStatus,
+    } = await import("../src/features/career/server/application-service.ts");
+    const {
+        careerApplicationCreateSchema, careerApplicationListSchema,
+        careerInterviewRequestSchema, careerStatusChangeSchema,
+    } = await import("../src/features/career/schemas/career-request-schema.ts");
+    const [writer, reader] = [0, 1].map(() => new PrismaClient({
+        adapter: new PrismaMariaDb(databaseAdapterOptions()),
+    }));
+    const owners = [];
+    t.after(async () => {
+        try {
+            for (const { id, email } of owners) {
+                await writer.user.deleteMany({ where: { id, email } });
+                assert.equal(await writer.careerApplication.count({ where: { userId: id } }), 0);
+            }
+        } finally {
+            await Promise.all([writer.$disconnect(), reader.$disconnect()]);
+        }
+    });
+
+    for (const name of ["Owner", "Other owner"]) {
+        const id = `career-test-${randomUUID()}`;
+        const email = `${id}@example.invalid`;
+        await writer.user.create({ data: { id, name, email } });
+        owners.push({ id, email });
+    }
+    const [owner, other] = owners.map(({ id }) => id);
+    const input = careerApplicationCreateSchema.parse({
+        company: "Synthetic Career fixture",
+        role: "Engineer",
+        appliedOn: "2028-02-29",
+        nextFollowUpOn: "2028-03-01",
+        followUpNote: "Check in",
+        expectedSalaryMin: "9999999999999999.98",
+        expectedSalaryMax: "9999999999999999.99",
+        salaryCurrency: "INR",
+    });
+    const saved = await createCareerApplication(writer, owner, input);
+    const read = () => readCareerApplication(reader, owner, saved.id);
+    const status = (value, expectedStatusVersion, confirmReopen = false) =>
+        careerStatusChangeSchema.parse({ status: value, expectedStatusVersion, confirmReopen });
+
+    await t.test("application and initial history commit together with exact salary and calendar dates", async () => {
+        const actual = await read();
+        assert.deepEqual(actual, saved);
+        assert.equal(actual.status, "INTERESTED");
+        assert.equal(actual.statusVersion, 0);
+        assert.equal(actual.appliedOn, input.appliedOn);
+        assert.equal(actual.nextFollowUpOn, input.nextFollowUpOn);
+        assert.equal(actual.expectedSalaryMin, input.expectedSalaryMin);
+        assert.equal(actual.expectedSalaryMax, input.expectedSalaryMax);
+        assert.equal(actual.salaryCurrency, "INR");
+        assert.deepEqual(actual.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [[null, "INTERESTED"]]);
+    });
+
+    const round = careerInterviewRequestSchema.parse({
+        roundNumber: 1,
+        title: "Technical interview",
+        interviewType: "TECHNICAL",
+        status: "SCHEDULED",
+        scheduledAt: "2028-03-01T00:15:30.123+05:30",
+        timeZone: "Asia/Kolkata",
+    });
+    const interview = { ...round, scheduledAt: new Date(round.scheduledAt), applicationId: saved.id };
+    await t.test("MySQL enforces foreign keys and unique round numbers and preserves interview instants", async () => {
+        const missing = `missing-${randomUUID()}`;
+        await assert.rejects(createCareerApplication(writer, missing, input), { code: "P2003" });
+        await assert.rejects(writer.careerInterview.create({ data: { ...interview, applicationId: missing } }), { code: "P2003" });
+        await assert.rejects(writer.careerApplicationStatusHistory.create({
+            data: { applicationId: missing, toStatus: "APPLIED" },
+        }), { code: "P2003" });
+        await writer.careerInterview.create({ data: interview });
+        await assert.rejects(writer.careerInterview.create({ data: interview }), { code: "P2002" });
+        const second = await createCareerApplication(writer, other, input);
+        await writer.careerInterview.create({ data: { ...interview, applicationId: second.id } });
+        const [actual] = (await read()).interviews;
+        assert.equal(actual.scheduledAt, "2028-02-29T18:45:30.123Z");
+        assert.equal(actual.timeZone, "Asia/Kolkata");
+    });
+
+    await t.test("owner isolation and archive/restore preserve interviews and history", async () => {
+        const before = await read();
+        const list = (userId, archived) =>
+            listCareerApplications(reader, userId, careerApplicationListSchema.parse({ archived }));
+        await assert.rejects(readCareerApplication(reader, other, saved.id), { status: 404 });
+        await assert.rejects(setCareerApplicationArchived(writer, other, saved.id, true), { status: 404 });
+        await assert.rejects(changeCareerApplicationStatus(writer, other, saved.id, status("APPLIED", 0)), { status: 404 });
+        assert.ok((await list(other)).applications.every(({ id }) => id !== saved.id));
+        await setCareerApplicationArchived(writer, owner, saved.id, true);
+        const archived = await read();
+        assert.ok(archived.archivedAt);
+        assert.equal((await list(owner)).applications.length, 0);
+        assert.deepEqual((await list(owner, "true")).applications.map(({ id }) => id), [saved.id]);
+        await assert.rejects(changeCareerApplicationStatus(writer, owner, saved.id, status("APPLIED", 0)), { code: "APPLICATION_ARCHIVED" });
+        await setCareerApplicationArchived(writer, owner, saved.id, false);
+        const restored = await read();
+        assert.equal(restored.archivedAt, null);
+        assert.equal(restored.statusVersion, before.statusVersion);
+        assert.deepEqual(restored.interviews, before.interviews);
+        assert.deepEqual(restored.statusHistory, before.statusHistory);
+        assert.equal(restored.nextFollowUpOn, before.nextFollowUpOn);
+    });
+
+    await t.test("concurrent status changes have one winner and one history entry", async () => {
+        const results = await Promise.allSettled([
+            changeCareerApplicationStatus(writer, owner, saved.id, status("APPLIED", 0)),
+            changeCareerApplicationStatus(reader, owner, saved.id, status("SCREENING", 0)),
+        ]);
+        const winners = results.filter(({ status }) => status === "fulfilled");
+        const losers = results.filter(({ status }) => status === "rejected");
+        assert.equal(winners.length, 1);
+        assert.equal(losers.length, 1);
+        assert.equal(losers[0].reason.code, "CONCURRENT_MODIFICATION");
+        const winner = winners[0].value.status;
+        await assert.rejects(changeCareerApplicationStatus(reader, owner, saved.id, status(winner, 0)), { code: "CONCURRENT_MODIFICATION" });
+        assert.equal((await changeCareerApplicationStatus(writer, owner, saved.id, status(winner, 1))).statusVersion, 1);
+        const actual = await read();
+        assert.equal(actual.statusVersion, 1);
+        assert.equal(actual.status, winner);
+        assert.deepEqual(actual.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [
+            [null, "INTERESTED"], ["INTERESTED", winner],
+        ]);
+    });
+
+    await t.test("a real duplicate history key rolls back both creation and status changes", async () => {
+        const before = await read();
+        const duplicateHistoryId = before.statusHistory[0].id;
+        // Only inject a conflicting fixture ID. Prisma still executes the nested writes on MySQL.
+        function collide({ data, ...args }) {
+            return {
+                ...args,
+                data: {
+                    ...data,
+                    statusHistory: { create: { ...data.statusHistory.create, id: duplicateHistoryId } },
+                },
+            };
+        }
+        const failingCreate = {
+            careerApplication: { create: (args) => writer.careerApplication.create(collide(args)) },
+        };
+        const beforeCount = await reader.careerApplication.count({ where: { userId: owner } });
+        await assert.rejects(createCareerApplication(failingCreate, owner, input), { code: "P2002" });
+        assert.equal(await reader.careerApplication.count({ where: { userId: owner } }), beforeCount);
+
+        const failingUpdate = {
+            $transaction: (callback, options) => writer.$transaction((tx) => callback({
+                careerApplication: {
+                    findUnique: (args) => tx.careerApplication.findUnique(args),
+                    update: (args) => tx.careerApplication.update(collide(args)),
+                },
+            }), options),
+        };
+        await assert.rejects(changeCareerApplicationStatus(failingUpdate, owner, saved.id,
+            status("OFFER", before.statusVersion)), { code: "P2002" });
+        assert.deepEqual(await read(), before);
+    });
+});
