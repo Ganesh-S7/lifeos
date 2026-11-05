@@ -1,6 +1,6 @@
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/client";
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client";
-import type { CareerApplicationCreate, CareerApplicationList, CareerStatusChange } from "../schemas/career-request-schema";
+import type { CareerApplicationCreate, CareerApplicationList, CareerApplicationUpdate, CareerStatusChange } from "../schemas/career-request-schema";
 import { careerApplicationDetailDto, careerApplicationSummaryDto } from "./career-dto";
 
 const detailRelations = {
@@ -25,7 +25,7 @@ function notFound() {
     return new CareerApplicationError("APPLICATION_NOT_FOUND", "Application not found.", 404);
 }
 
-function staleStatus() {
+function concurrentModification() {
     return new CareerApplicationError("CONCURRENT_MODIFICATION", "The application changed. Refresh and try again.", 409);
 }
 
@@ -55,14 +55,66 @@ export async function readCareerApplication(client: ApplicationClient, userId: s
     return careerApplicationDetailDto(row);
 }
 
+export async function updateCareerApplication(client: Pick<PrismaClient, "$transaction">, userId: string, id: string, input: CareerApplicationUpdate) {
+    const { expectedUpdatedAt, company, role, ...metadata } = input;
+    const previousUpdate = new Date(expectedUpdatedAt);
+    const where = { id, userId };
+    return client.$transaction(async (tx) => {
+        const result = await tx.careerApplication.updateMany({
+            where: { ...where, updatedAt: previousUpdate },
+            data: {
+                company,
+                role,
+                location: metadata.location ?? null,
+                jobDescription: metadata.jobDescription ?? null,
+                jobUrl: metadata.jobUrl ?? null,
+                employmentType: metadata.employmentType ?? null,
+                workMode: metadata.workMode ?? null,
+                applicationSource: metadata.applicationSource ?? null,
+                appliedOn: calendarDate(metadata.appliedOn),
+                expectedSalaryMin: metadata.expectedSalaryMin ?? null,
+                expectedSalaryMax: metadata.expectedSalaryMax ?? null,
+                salaryCurrency: metadata.salaryCurrency ?? null,
+                resumeLabel: metadata.resumeLabel ?? null,
+                recruiterName: metadata.recruiterName ?? null,
+                recruiterEmail: metadata.recruiterEmail ?? null,
+                recruiterPhone: metadata.recruiterPhone ?? null,
+                notes: metadata.notes ?? null,
+                nextFollowUpOn: calendarDate(metadata.nextFollowUpOn),
+                followUpNote: metadata.followUpNote ?? null,
+                updatedAt: new Date(Math.max(Date.now(), previousUpdate.getTime() + 1)),
+            },
+        });
+        const row = await tx.careerApplication.findUnique({ where, include: detailRelations });
+        if (!row) throw notFound();
+        if (!result.count) throw concurrentModification();
+        return careerApplicationDetailDto(row);
+    }, { isolationLevel: "Serializable" }).catch((error: unknown) => {
+        if (error instanceof PrismaClientKnownRequestError && error.code === "P2034") throw concurrentModification();
+        throw error;
+    });
+}
+
+const applicationSorts = {
+    "updated-desc": [{ updatedAt: "desc" }, { id: "desc" }],
+    "applied-desc": [{ appliedOn: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+    "applied-asc": [{ appliedOn: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+    "company-asc": [{ company: "asc" }, { role: "asc" }, { id: "asc" }],
+} satisfies Record<CareerApplicationList["sort"], Prisma.CareerApplicationOrderByWithRelationInput[]>;
+
 export async function listCareerApplications(client: ApplicationClient, userId: string, query: CareerApplicationList) {
+    const search = query.q?.replace(/[\\%_]/g, "\\$&");
     const rows = await client.careerApplication.findMany({
         where: {
             userId,
             archivedAt: query.archived ? { not: null } : null,
             status: query.status,
+            location: query.location,
+            workMode: query.workMode,
+            employmentType: query.employmentType,
+            OR: search ? [{ company: { contains: search } }, { role: { contains: search } }] : undefined,
         },
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        orderBy: applicationSorts[query.sort],
         skip: query.offset,
         take: query.limit + 1,
     });
@@ -93,7 +145,7 @@ export async function changeCareerApplicationStatus(
         const where = { id, userId };
         const existing = await tx.careerApplication.findUnique({ where });
         if (!existing) throw notFound();
-        if (existing.statusVersion !== input.expectedStatusVersion) throw staleStatus();
+        if (existing.statusVersion !== input.expectedStatusVersion) throw concurrentModification();
         if (existing.status === input.status) return careerApplicationSummaryDto(existing);
         if (existing.archivedAt) {
             throw new CareerApplicationError("APPLICATION_ARCHIVED", "Restore the application before changing its status.", 409);
@@ -112,7 +164,7 @@ export async function changeCareerApplicationStatus(
         return careerApplicationSummaryDto(saved);
     }, { isolationLevel: "Serializable" }).catch((error: unknown) => {
         if (error instanceof PrismaClientKnownRequestError && (error.code === "P2034" || error.code === "P2025")) {
-            throw staleStatus();
+            throw concurrentModification();
         }
         throw error;
     });

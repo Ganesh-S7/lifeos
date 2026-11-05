@@ -8,6 +8,7 @@ const {
     careerApplicationCreateSchema,
     careerApplicationListSchema,
     careerApplicationStatusSchema,
+    careerApplicationUpdateSchema,
     careerInterviewRequestSchema,
     careerInterviewStatusSchema,
     careerInterviewTypeSchema,
@@ -66,6 +67,25 @@ test("salary validation preserves the full DECIMAL(18,2) range and compares cent
     assert.equal(careerApplicationCreateSchema.safeParse({ ...salary, salaryCurrency: null }).success, false);
 });
 
+test("metadata replacement validates nullable fields, timestamps, and allowed list controls", () => {
+    const edit = { ...application, expectedUpdatedAt: "2026-11-05T10:00:00.000Z" };
+    assert.equal(careerApplicationUpdateSchema.parse({ ...edit, recruiterEmail: null, appliedOn: null }).recruiterEmail, null);
+    for (const patch of [
+        { expectedUpdatedAt: "2026-11-05" }, { recruiterEmail: "not-email" }, { jobUrl: "javascript:alert(1)" },
+        { status: "APPLIED" }, { statusVersion: 2 }, { userId: "foreign" }, { archivedAt: null },
+    ]) {
+        assert.equal(careerApplicationUpdateSchema.safeParse({ ...edit, ...patch }).success, false);
+    }
+    const query = careerApplicationListSchema.parse({ q: " Engineer ", sort: "company-asc", limit: "20", offset: "40", archived: "true" });
+    assert.equal(query.q, "Engineer");
+    assert.equal(query.limit, 20);
+    assert.equal(query.offset, 40);
+    assert.equal(query.archived, true);
+    for (const invalid of [{ sort: "unknown" }, { offset: "-1" }, { limit: "101" }, { archived: "all" }]) {
+        assert.equal(careerApplicationListSchema.safeParse(invalid).success, false);
+    }
+});
+
 function database() {
     const rows = [];
     const createdAt = new Date("2026-11-05T10:00:00Z");
@@ -101,6 +121,11 @@ function database() {
         },
         async updateMany({ where, data }) {
             const row = find(where);
+            if (where.updatedAt) {
+                if (!row || row.updatedAt.getTime() !== where.updatedAt.getTime()) return { count: 0 };
+                Object.assign(row, data);
+                return { count: 1 };
+            }
             if (!row || (where.archivedAt === null) !== (row.archivedAt === null)) return { count: 0 };
             row.archivedAt = data.archivedAt;
             return { count: 1 };
@@ -204,6 +229,7 @@ test("application routes enforce session ownership, trusted mutations, and priva
 
     const collection = await import("../src/app/api/career/applications/route.ts");
     const detail = await import("../src/app/api/career/applications/[id]/route.ts");
+    const archive = await import("../src/app/api/career/applications/[id]/archive/route.ts");
     const url = "http://localhost/api/career/applications";
     const post = (body, headers = sameOriginHeaders()) =>
         collection.POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
@@ -215,10 +241,29 @@ test("application routes enforce session ownership, trusted mutations, and priva
     const saved = await post(application);
     assert.equal(saved.status, 201);
     assert.equal(saved.headers.get("Cache-Control"), "private, no-store");
-    const { application: { id } } = await saved.json();
-    const getDetail = () => detail.GET(new Request(`${url}/${id}`), { params: Promise.resolve({ id }) });
+    const { application: { id, updatedAt } } = await saved.json();
+    const context = { params: Promise.resolve({ id }) };
+    const getDetail = () => detail.GET(new Request(`${url}/${id}`), context);
+    const put = (route, body, headers = sameOriginHeaders()) =>
+        route.PUT(new Request(`${url}/${id}`, { method: "PUT", headers, body: JSON.stringify(body) }), context);
+    const update = { ...application, role: "Staff Engineer", expectedUpdatedAt: updatedAt };
     assert.equal((await getDetail()).status, 200);
+    assert.equal((await put(detail, update, { Origin: "https://foreign.example" })).status, 403);
+    assert.equal((await put(detail, { ...update, status: "APPLIED" })).status, 400);
+    assert.equal((await put(archive, { archived: true, userId: "foreign" })).status, 400);
+    const changed = await put(detail, update);
+    assert.equal(changed.status, 200);
+    const { application: edited } = await changed.json();
+    assert.equal(edited.role, "Staff Engineer");
+    assert.equal(edited.statusHistory.length, 1);
+    assert.equal((await put(detail, update)).status, 409);
+    assert.equal((await put(archive, { archived: true })).status, 200);
+    assert.equal((await (await collection.GET(new Request(url))).json()).applications.length, 0);
+    assert.equal((await (await collection.GET(new Request(`${url}?archived=true`))).json()).applications.length, 1);
+    assert.equal((await put(archive, { archived: false })).status, 200);
     boundary.session = { user: { id: "foreign" } };
     assert.equal((await getDetail()).status, 404);
+    assert.equal((await put(detail, { ...update, expectedUpdatedAt: edited.updatedAt })).status, 404);
+    assert.equal((await put(archive, { archived: true })).status, 404);
     assert.deepEqual(await (await collection.GET(new Request(url))).json(), { applications: [], hasMore: false });
 });

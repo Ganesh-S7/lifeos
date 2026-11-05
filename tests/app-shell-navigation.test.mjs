@@ -94,12 +94,14 @@ test("breadcrumbs resolve implemented routes with meaningful labels and no dupli
         ["/finance/expenses", [["Finance", "/finance"], ["Expenses", "/finance/expenses"]]],
         ["/finance/expenses/", [["Finance", "/finance"], ["Expenses", "/finance/expenses"]]],
         ["/finance/monthly-breakdown", [["Finance", "/finance"], ["Monthly Breakdown", "/finance/monthly-breakdown"]]],
+        ["/career/applications", [["Career", "/career/applications"]]],
+        ["/career/applications/example", [["Career", "/career/applications"], ["Application details", "/career/applications/example"]]],
     ]) {
         const items = resolveBreadcrumbs(path);
         assert.deepEqual(items.map(({ label, href }) => [label, href]), expected);
         assert.equal(new Set(items.map((item) => item.href)).size, items.length);
     }
-    for (const path of ["/settings", "/goals", "/health/missing", "/finance/missing", "/unknown"]) {
+    for (const path of ["/settings", "/goals", "/health/missing", "/finance/missing", "/career/pipeline", "/career/interviews", "/career/follow-ups", "/unknown"]) {
         assert.deepEqual(resolveBreadcrumbs(path), []);
     }
 });
@@ -122,21 +124,21 @@ test("rendered breadcrumbs link only parents and mark the current page as non-cl
 });
 
 test("sidebar exposes only implemented pages and retains definitions for future destinations", () => {
-    assert.deepEqual(sidebarNavigation.map((item) => item.href), ["/dashboard", "/finance", "/health"]);
+    assert.deepEqual(sidebarNavigation.map((item) => item.href), ["/dashboard", "/finance", "/health", "/career/applications"]);
     for (const route of navigationRoutes.filter((item) => item.implemented)) {
         assert.ok(existsSync(new URL(`app/(dashboard)${route.href}/page.tsx`, root)), route.href);
     }
-    for (const href of ["/goals", "/habits", "/career", "/settings"]) {
+    for (const href of ["/goals", "/habits", "/settings"]) {
         assert.ok(navigationRoutes.some((item) => item.href === href && !item.implemented));
         assert.ok(!sidebarNavigation.some((item) => item.href === href));
     }
     state.pathname = "/finance/expenses";
     const html = render(Sidebar, { open: false, onClose() {} });
-    for (const href of ["/dashboard", "/finance", "/health"]) {
+    for (const href of ["/dashboard", "/finance", "/health", "/career/applications"]) {
         assert.ok(html.includes(`href="${href}"`));
     }
     assert.match(html, /href="\/finance"[^>]*aria-current="page"/);
-    assert.doesNotMatch(html, /href="\/(goals|habits|career|settings)"/);
+    assert.doesNotMatch(html, /href="\/(goals|habits|settings|career\/(pipeline|interviews|follow-ups))"/);
     assert.equal(isNavigationActive("/finance-other", "/finance"), false);
     assert.equal(isNavigationActive("/health/", "/health"), true);
 });
@@ -209,7 +211,7 @@ test("shared dialogs fit the dynamic viewport and mobile fields retain comfortab
 
 test("phone bottom navigation reuses routes, marks Finance on expense pages and reserves safe-area space", async () => {
     const { BottomNavigation } = await import("../src/components/layout/bottom-navigation.tsx");
-    for (const [pathname, active] of [["/dashboard", "/dashboard"], ["/finance/expenses", "/finance"], ["/health", "/health"]]) {
+    for (const [pathname, active] of [["/dashboard", "/dashboard"], ["/finance/expenses", "/finance"], ["/health", "/health"], ["/career/applications/example", "/career/applications"]]) {
         state.pathname = pathname;
         const html = render(BottomNavigation);
         assert.match(html, /aria-label="Primary navigation"/);

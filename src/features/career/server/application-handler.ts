@@ -5,14 +5,18 @@ import { validateMutationOrigin } from "@/lib/server/request-origin";
 import { z } from "zod";
 import {
     careerApplicationCreateSchema,
+    careerApplicationArchiveSchema,
     careerApplicationListSchema,
     careerApplicationParamsSchema,
+    careerApplicationUpdateSchema,
 } from "../schemas/career-request-schema";
 import {
     CareerApplicationError,
     createCareerApplication,
     listCareerApplications,
     readCareerApplication,
+    setCareerApplicationArchived,
+    updateCareerApplication,
 } from "./application-service";
 
 function json(body: unknown, status = 200) {
@@ -27,7 +31,7 @@ function invalidInput(error: z.ZodError) {
     }, 400);
 }
 
-export async function handleCareerApplications(request: Request, params?: Promise<{ id: string }>) {
+export async function handleCareerApplications(request: Request, params?: Promise<{ id: string }>, archive = false) {
     try {
         const session = await auth.api.getSession({ headers: request.headers });
         if (!session) return json({ error: "UNAUTHORIZED", message: "Sign in to access your applications." }, 401);
@@ -38,7 +42,19 @@ export async function handleCareerApplications(request: Request, params?: Promis
         if (params) {
             const parsed = careerApplicationParamsSchema.safeParse(await params);
             if (!parsed.success) return invalidInput(parsed.error);
-            return json({ application: await readCareerApplication(prisma, userId, parsed.data.id) });
+            const { id } = parsed.data;
+            if (request.method === "GET") return json({ application: await readCareerApplication(prisma, userId, id) });
+
+            const body: unknown = await request.json().catch(() => null);
+            if (archive) {
+                const input = careerApplicationArchiveSchema.safeParse(body);
+                if (!input.success) return invalidInput(input.error);
+                await setCareerApplicationArchived(prisma, userId, id, input.data.archived);
+                return json({ success: true });
+            }
+            const input = careerApplicationUpdateSchema.safeParse(body);
+            if (!input.success) return invalidInput(input.error);
+            return json({ application: await updateCareerApplication(prisma, userId, id, input.data) });
         }
         if (request.method === "POST") {
             const parsed = careerApplicationCreateSchema.safeParse(await request.json().catch(() => null));

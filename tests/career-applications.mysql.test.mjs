@@ -23,11 +23,11 @@ test("Career applications against local MySQL", {
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const {
         createCareerApplication, readCareerApplication, listCareerApplications,
-        setCareerApplicationArchived, changeCareerApplicationStatus,
+        setCareerApplicationArchived, changeCareerApplicationStatus, updateCareerApplication,
     } = await import("../src/features/career/server/application-service.ts");
     const {
         careerApplicationCreateSchema, careerApplicationListSchema,
-        careerInterviewRequestSchema, careerStatusChangeSchema,
+        careerInterviewRequestSchema, careerStatusChangeSchema, careerApplicationUpdateSchema,
     } = await import("../src/features/career/schemas/career-request-schema.ts");
     const [writer, reader] = [0, 1].map(() => new PrismaClient({
         adapter: new PrismaMariaDb(databaseAdapterOptions()),
@@ -179,5 +179,71 @@ test("Career applications against local MySQL", {
         await assert.rejects(changeCareerApplicationStatus(failingUpdate, owner, saved.id,
             status("OFFER", before.statusVersion)), { code: "P2002" });
         assert.deepEqual(await read(), before);
+    });
+
+    await t.test("metadata edits preserve status and history, clear nullable fields, and reject stale or foreign edits", async () => {
+        const before = await read();
+        const input = careerApplicationUpdateSchema.parse({
+            company: "Updated company",
+            role: "Updated role",
+            expectedUpdatedAt: before.updatedAt,
+            expectedSalaryMin: "9999999999999999.98",
+            salaryCurrency: "INR",
+            appliedOn: null,
+            nextFollowUpOn: null,
+        });
+        await assert.rejects(updateCareerApplication(writer, other, saved.id, input), { status: 404 });
+        const competing = await Promise.allSettled([
+            updateCareerApplication(writer, owner, saved.id, input),
+            updateCareerApplication(reader, owner, saved.id, { ...input, role: "Competing role" }),
+        ]);
+        const winner = competing.find((result) => result.status === "fulfilled");
+        const loser = competing.find((result) => result.status === "rejected");
+        assert.ok(winner);
+        assert.equal(loser?.reason.code, "CONCURRENT_MODIFICATION");
+        const actual = await read();
+        assert.deepEqual(actual, winner.value);
+        assert.equal(actual.expectedSalaryMin, input.expectedSalaryMin);
+        assert.equal(actual.expectedSalaryMax, null);
+        assert.equal(actual.appliedOn, null);
+        assert.equal(actual.nextFollowUpOn, null);
+        assert.equal(actual.followUpNote, null);
+        assert.equal(actual.status, before.status);
+        assert.equal(actual.statusVersion, before.statusVersion);
+        assert.deepEqual(actual.statusHistory, before.statusHistory);
+        assert.deepEqual(actual.interviews, before.interviews);
+    });
+
+    await t.test("search, combined filters, deterministic sorting and pagination use owned MySQL rows", async () => {
+        const data = { status: "APPLIED", location: "Bengaluru", workMode: "Remote", employmentType: "Full-time" };
+        const create = (patch, userId = owner) => createCareerApplication(writer, userId, careerApplicationCreateSchema.parse({
+            ...data, company: "Zebra%_ Labs", role: "Backend Engineer", ...patch,
+        }));
+        const earliest = await create({ appliedOn: "2028-01-01" });
+        const latest = await create({ company: "Alpha", role: "Zebra%_ Engineer", appliedOn: "2028-02-01" });
+        const undated = await create({ company: "Beta", role: "Zebra%_ Engineer" });
+        await create({ company: "ZebraXX Labs" });
+        await create({ location: "Mumbai" });
+        await create({ status: "OFFER" });
+        await create({ workMode: "On-site" });
+        await create({ employmentType: "Contract" });
+        await create({}, other);
+        const archived = await create({});
+        await setCareerApplicationArchived(writer, owner, archived.id, true);
+
+        const filters = { q: "zebra%_", ...data };
+        const list = (patch = {}) => listCareerApplications(reader, owner, careerApplicationListSchema.parse({
+            ...filters, ...patch,
+        }));
+        const ids = (result) => result.applications.map(({ id }) => id);
+        const first = await list({ sort: "applied-desc", limit: "2" });
+        assert.deepEqual(ids(first), [latest.id, earliest.id]);
+        assert.equal(first.hasMore, true);
+        const second = await list({ sort: "applied-desc", limit: "2", offset: "2" });
+        assert.deepEqual(ids(second), [undated.id]);
+        assert.equal(second.hasMore, false);
+        assert.deepEqual(ids(await list({ sort: "applied-asc" })), [earliest.id, latest.id, undated.id]);
+        assert.deepEqual(ids(await list({ sort: "company-asc" })), [latest.id, undated.id, earliest.id]);
+        assert.deepEqual(ids(await list({ archived: "true" })), [archived.id]);
     });
 });

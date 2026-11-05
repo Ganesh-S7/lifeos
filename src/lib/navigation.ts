@@ -27,7 +27,7 @@ export const navigationRoutes: readonly NavigationRoute[] = [
         section: null,
     },
     { label: "Habits & Tasks", href: "/habits", implemented: false, section: "workspace" },
-    { label: "Career", href: "/career", implemented: false, section: "workspace" },
+    { label: "Career", href: "/career/applications", implemented: true, section: "workspace" },
     { label: "Settings", href: "/settings", implemented: false, section: "manage" },
 ];
 
@@ -45,10 +45,15 @@ export function isNavigationActive(pathname: string, href: string): boolean {
 }
 
 export function resolveBreadcrumbs(pathname: string): NavigationRoute[] {
+    const path = normalizePathname(pathname);
     const current = navigationRoutes.find(
-        (route) => route.implemented && route.href === normalizePathname(pathname),
+        (route) => route.implemented && route.href === path,
     );
     if (!current) {
+        const career = sidebarNavigation.find((route) => route.href === "/career/applications");
+        if (career && /^\/career\/applications\/[^/]+$/.test(path)) {
+            return [career, { label: "Application details", href: path, implemented: true, section: null }];
+        }
         return [];
     }
     const parent = navigationRoutes.find(

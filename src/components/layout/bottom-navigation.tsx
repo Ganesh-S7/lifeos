@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CircleDollarSign, HeartPulse, LayoutDashboard } from "lucide-react";
+import { BriefcaseBusiness, CircleDollarSign, HeartPulse, LayoutDashboard } from "lucide-react";
 import { isNavigationActive, sidebarNavigation } from "@/lib/navigation";
 import { cn } from "@/lib/utils/cn";
 
@@ -10,6 +10,7 @@ const icons = {
   "/dashboard": LayoutDashboard,
   "/finance": CircleDollarSign,
   "/health": HeartPulse,
+  "/career/applications": BriefcaseBusiness,
 };
 
 export function BottomNavigation() {
@@ -20,7 +21,7 @@ export function BottomNavigation() {
       aria-label="Primary navigation"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-3 px-4">
+      <div className="mx-auto grid h-16 max-w-lg auto-cols-fr grid-flow-col px-4">
         {sidebarNavigation.map((item) => {
           const Icon = icons[item.href as keyof typeof icons];
           const active = isNavigationActive(pathname, item.href);

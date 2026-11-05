@@ -6,6 +6,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { usePathname } from "next/navigation";
 import {
     BarChart3,
+    BriefcaseBusiness,
     CircleDollarSign,
     HeartPulse,
     LayoutDashboard,
@@ -20,6 +21,7 @@ const navigationIcons = {
     "/dashboard": LayoutDashboard,
     "/finance": CircleDollarSign,
     "/health": HeartPulse,
+    "/career/applications": BriefcaseBusiness,
 };
 
 interface SidebarProps {

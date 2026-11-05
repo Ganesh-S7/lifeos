@@ -17,10 +17,9 @@ export const careerApplicationStatusSchema = z.enum(CareerApplicationStatus);
 export const careerInterviewStatusSchema = z.enum(CareerInterviewStatus);
 export const careerInterviewTypeSchema = z.enum(CareerInterviewType);
 
-export const careerApplicationCreateSchema = z.strictObject({
+const applicationMetadata = z.strictObject({
     company: label,
     role: label,
-    status: careerApplicationStatusSchema.default("INTERESTED"),
     location: label.nullish(),
     jobDescription: notes,
     jobUrl: url,
@@ -38,7 +37,9 @@ export const careerApplicationCreateSchema = z.strictObject({
     notes,
     nextFollowUpOn: calendarDate.nullish(),
     followUpNote: notes,
-}).superRefine((input, context) => {
+});
+
+function validateSalary(input: z.output<typeof applicationMetadata>, context: z.RefinementCtx) {
     const { expectedSalaryMin: min, expectedSalaryMax: max, salaryCurrency } = input;
     if ((min != null || max != null) && !salaryCurrency) {
         context.addIssue({ code: "custom", path: ["salaryCurrency"], message: "Provide a currency for the salary amount." });
@@ -47,7 +48,17 @@ export const careerApplicationCreateSchema = z.strictObject({
         salaryMinorUnits(min) > salaryMinorUnits(max)) {
         context.addIssue({ code: "custom", path: ["expectedSalaryMax"], message: "Maximum salary must be at least the minimum." });
     }
-});
+}
+
+export const careerApplicationCreateSchema = applicationMetadata.extend({
+    status: careerApplicationStatusSchema.default("INTERESTED"),
+}).superRefine(validateSalary);
+
+export const careerApplicationUpdateSchema = applicationMetadata.extend({
+    expectedUpdatedAt: z.iso.datetime({ precision: 3 }),
+}).superRefine(validateSalary);
+
+export const careerApplicationArchiveSchema = z.strictObject({ archived: z.boolean() });
 
 const timeZone = z.string().trim().max(100).refine((value) => {
     // Intl also accepts numeric offsets on some runtimes.
@@ -90,12 +101,18 @@ export const careerApplicationParamsSchema = z.strictObject({
 });
 
 export const careerApplicationListSchema = z.strictObject({
+    q: z.string().trim().min(1).max(191).optional(),
     status: careerApplicationStatusSchema.optional(),
+    location: label.optional(),
+    workMode: label.optional(),
+    employmentType: label.optional(),
+    sort: z.enum(["updated-desc", "applied-desc", "applied-asc", "company-asc"]).default("updated-desc"),
     archived: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
     limit: z.string().regex(/^(?:[1-9]\d?|100)$/).default("50").transform(Number),
     offset: z.string().regex(/^(?:0|[1-9]\d{0,5})$/).default("0").transform(Number),
 });
 
 export type CareerApplicationCreate = z.output<typeof careerApplicationCreateSchema>;
+export type CareerApplicationUpdate = z.output<typeof careerApplicationUpdateSchema>;
 export type CareerApplicationList = z.output<typeof careerApplicationListSchema>;
 export type CareerStatusChange = z.output<typeof careerStatusChangeSchema>;
