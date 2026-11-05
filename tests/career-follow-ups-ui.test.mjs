@@ -32,12 +32,13 @@ const state = globalThis[key] = {
 registerHooks({
     resolve(specifier, context, nextResolve) {
         let source;
+        if (specifier === "./application-form" && context.parentURL?.endsWith("/overview-page.tsx")) source = `import {createElement} from "${reactUrl}";export const ApplicationForm=()=>createElement("button",null,"Add application");`;
         if (specifier === "next/link") source = `import {createElement} from "${reactUrl}";export default function Link({scroll,...props}){return createElement("a",props);}`;
         if (specifier === "next/navigation") source = `export const useSearchParams=()=>new URLSearchParams(${ref}.query);export const useRouter=()=>({push(){}});`;
-        if (specifier === "react" && /\/(application-follow-up\.tsx|follow-ups-page\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
+        if (specifier === "react" && /\/(application-follow-up\.tsx|follow-ups-page\.tsx|overview-page\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
             source = `export const {useId,useState,useRef,useEffect,useSyncExternalStore}=${ref}.hooks;`;
         }
-        if (specifier === "../hooks/use-career-request" && context.parentURL?.endsWith("/follow-ups-page.tsx")) source = `export const useCareerResource=()=>${ref}.resource;`;
+        if (specifier === "../hooks/use-career-request" && /\/(follow-ups-page|overview-page)\.tsx$/.test(context.parentURL ?? "")) source = `export const useCareerResource=()=>${ref}.resource;`;
         if (specifier === "@/lib/auth-client") source = "export const authClient={};";
         if (source) return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
         const file = specifier.startsWith("@/") ? new URL(specifier.slice(2), root) :
@@ -57,10 +58,25 @@ registerHooks({
 });
 const { ApplicationFollowUp, FollowUpActions } = await import("../src/features/career/components/application-follow-up.tsx");
 const { FollowUpsPage } = await import("../src/features/career/components/follow-ups-page.tsx");
+const { CareerOverviewPage } = await import("../src/features/career/components/overview-page.tsx");
 const row = { id: "app-1", company: "Fixture company", role: "Engineer", location: "Kolkata", status: "APPLIED",
     nextFollowUpOn: "2026-11-06", followUpNote: "Ask about next steps", updatedAt: "2026-11-06T00:00:00.000Z", archivedAt: null };
 const markup = (Component, props) => { frame = null; return renderToStaticMarkup(React.createElement(Component, props)); };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+test("Career overview renders loading, retryable error, empty state and all pipeline links", () => {
+    state.resource = {};
+    assert.match(markup(CareerOverviewPage), /Loading Career overview/);
+    state.resource = { error: "Overview failed", reload() {} };
+    assert.match(markup(CareerOverviewPage), /Overview failed.*Retry/);
+    const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN"];
+    state.resource = { data: { timeZone: "Asia/Kolkata", activeApplicationCount: 0, inProgressCount: 0, offerCount: 0,
+        upcomingInterviewCount: 0, statusCounts: Object.fromEntries(statuses.map(s => [s, 0])), interviews: [], activity: [], followUps: [] } };
+    const html = markup(CareerOverviewPage);
+    assert.match(html, /No active applications yet/); assert.match(html, /No upcoming scheduled interviews/); assert.match(html, /No recent application activity/);
+    for (const status of statuses) assert.ok(html.includes(`/career/applications?status=${status}`));
+    assert.match(html, /View Pipeline.*View Interviews.*View Follow-ups/);
+    assert.match(html, /grid-cols-2/); assert.doesNotMatch(html, /<table|overflow-x/);
+});
 function hookFrame() {
     const owner = { values: [], index: 0, effects: [], setups: [] };
     return { render(call) {

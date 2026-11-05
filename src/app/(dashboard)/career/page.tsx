@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
-import { careerApplicationsPath } from "@/features/career/api/career-api";
+import { CareerOverviewPage } from "@/features/career/components/overview-page";
 
 export default function CareerPage() {
-    redirect(careerApplicationsPath);
+    return <CareerOverviewPage />;
 }
