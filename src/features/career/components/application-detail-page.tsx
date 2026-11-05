@@ -11,6 +11,7 @@ import { ApplicationArchive } from "./application-archive";
 import { ApplicationForm } from "./application-form";
 import { ApplicationStatus } from "./application-status";
 import { ApplicationStatusDialog, careerStatusMessages } from "./application-status-dialog";
+import { ApplicationInterviews, interviewChangeMessages } from "./application-interviews";
 
 const timestampFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 const linkClass = "text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-primary";
@@ -122,6 +123,10 @@ export function ApplicationDetailPage({ id }: { id: string }) {
                         </div>
                     </header>
                     <ApplicationDetails application={application} />
+                    <ApplicationInterviews key={application.id} application={application} refreshing={resource.refreshing} onChanged={(result) => {
+                        if (resource.owner) setNotice({ owner: resource.owner, id, message: interviewChangeMessages[result] });
+                        resource.reload();
+                    }} />
                 </div>
             ) : (
                 <div role="status" className="space-y-3">

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CareerApplicationStatus, CareerInterviewStatus, CareerInterviewType } from "../../../generated/prisma/enums";
+import { isValidIanaTimeZone } from "../utils/interview-time";
 
 const label = z.string().trim().min(1).max(191);
 const notes = z.string().trim().max(10_000).nullish();
@@ -16,6 +17,10 @@ function salaryMinorUnits(value: string) {
 export const careerApplicationStatusSchema = z.enum(CareerApplicationStatus);
 export const careerInterviewStatusSchema = z.enum(CareerInterviewStatus);
 export const careerInterviewTypeSchema = z.enum(CareerInterviewType);
+export const careerInterviewInstantSchema = z.iso.datetime({ offset: true }).refine((value) => {
+    const instant = new Date(value);
+    return Number.isFinite(instant.getTime()) && instant.getUTCFullYear() >= 1000 && instant.getUTCFullYear() <= 9999;
+}, "Use a timestamp between years 1000 and 9999.");
 
 const applicationMetadata = z.strictObject({
     company: label,
@@ -60,23 +65,14 @@ export const careerApplicationUpdateSchema = applicationMetadata.extend({
 
 export const careerApplicationArchiveSchema = z.strictObject({ archived: z.boolean() });
 
-const timeZone = z.string().trim().max(100).refine((value) => {
-    // Intl also accepts numeric offsets on some runtimes.
-    if (!/^[A-Za-z][A-Za-z0-9_+/-]*$/.test(value)) return false;
-    try {
-        new Intl.DateTimeFormat("en", { timeZone: value });
-        return true;
-    } catch {
-        return false;
-    }
-}, "Provide a valid IANA timezone.");
+export const careerTimeZoneSchema = z.string().trim().max(100).refine(isValidIanaTimeZone, "Provide a valid IANA timezone.");
 
 export const careerInterviewRequestSchema = z.strictObject({
     roundNumber: z.number().int().min(1).max(2_147_483_647),
     title: label,
     interviewType: careerInterviewTypeSchema,
-    scheduledAt: z.iso.datetime({ offset: true }).nullish(),
-    timeZone: timeZone.nullish(),
+    scheduledAt: careerInterviewInstantSchema.nullish(),
+    timeZone: careerTimeZoneSchema.nullish(),
     interviewerName: label.nullish(),
     meetingUrl: url,
     status: careerInterviewStatusSchema.default("PLANNED"),

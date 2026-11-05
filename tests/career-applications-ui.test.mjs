@@ -62,6 +62,10 @@ registerHooks({
             mock = `import { createElement } from "${reactUrl}";
                 export const ApplicationForm = () => createElement("button", null, "Edit application");`;
         }
+        if (specifier === "./application-interviews" && context.parentURL?.endsWith("/application-detail-page.tsx")) {
+            mock = `export const interviewChangeMessages = {saved:"Interview saved.", conflict:"Refresh interviews", removed:"Removed"};
+                export const ApplicationInterviews = () => null;`;
+        }
         if (specifier === "./application-status-dialog" && /\/(pipeline-page|application-detail-page)\.tsx$/.test(context.parentURL ?? "")) {
             mock = `import { createElement } from "${reactUrl}";
                 export const careerStatusMessages = { updated: "Application status saved.", unchanged: "Unchanged", conflict: "Review latest data" };

@@ -19,7 +19,7 @@ export function careerApplicationSummaryDto(row: CareerApplication) {
     };
 }
 
-function careerInterviewDto(row: CareerInterview) {
+export function careerInterviewDto(row: CareerInterview) {
     return {
         id: row.id,
         applicationId: row.applicationId,
@@ -74,3 +74,4 @@ export function careerApplicationDetailDto(row: CareerApplication & {
 
 export type CareerApplicationSummaryDto = ReturnType<typeof careerApplicationSummaryDto>;
 export type CareerApplicationDetailDto = ReturnType<typeof careerApplicationDetailDto>;
+export type CareerInterviewDto = ReturnType<typeof careerInterviewDto>;

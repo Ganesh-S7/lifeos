@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { careerApplicationsPath, careerPipelinePath } from "../api/career-api";
+import { careerInterviewsPath } from "../api/interview-api";
 
 export function CareerNavigation() {
     const pathname = usePathname();
@@ -11,6 +12,7 @@ export function CareerNavigation() {
             {[
                 { href: careerApplicationsPath, label: "Applications" },
                 { href: careerPipelinePath, label: "Pipeline" },
+                { href: careerInterviewsPath, label: "Interviews" },
             ].map(({ href, label }) => {
                 const active = pathname === href || pathname.startsWith(`${href}/`);
                 return <Link key={href} href={href} aria-current={active ? "page" : undefined}
