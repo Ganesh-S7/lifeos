@@ -95,13 +95,14 @@ test("breadcrumbs resolve implemented routes with meaningful labels and no dupli
         ["/finance/expenses/", [["Finance", "/finance"], ["Expenses", "/finance/expenses"]]],
         ["/finance/monthly-breakdown", [["Finance", "/finance"], ["Monthly Breakdown", "/finance/monthly-breakdown"]]],
         ["/career/applications", [["Career", "/career/applications"]]],
+        ["/career/follow-ups", [["Career", "/career/applications"], ["Follow-ups", "/career/follow-ups"]]],
         ["/career/applications/example", [["Career", "/career/applications"], ["Application details", "/career/applications/example"]]],
     ]) {
         const items = resolveBreadcrumbs(path);
         assert.deepEqual(items.map(({ label, href }) => [label, href]), expected);
         assert.equal(new Set(items.map((item) => item.href)).size, items.length);
     }
-    for (const path of ["/settings", "/goals", "/health/missing", "/finance/missing", "/career/follow-ups", "/unknown"]) {
+    for (const path of ["/settings", "/goals", "/health/missing", "/finance/missing", "/unknown"]) {
         assert.deepEqual(resolveBreadcrumbs(path), []);
     }
     assert.deepEqual(resolveBreadcrumbs("/career/pipeline").map(({ label, href }) => [label, href]),

@@ -30,6 +30,7 @@ export const navigationRoutes: readonly NavigationRoute[] = [
     { label: "Career", href: "/career/applications", implemented: true, section: "workspace" },
     { label: "Pipeline", href: "/career/pipeline", implemented: true, section: null, parentHref: "/career/applications" },
     { label: "Interviews", href: "/career/interviews", implemented: true, section: null, parentHref: "/career/applications" },
+    { label: "Follow-ups", href: "/career/follow-ups", implemented: true, section: null, parentHref: "/career/applications" },
     { label: "Settings", href: "/settings", implemented: false, section: "manage" },
 ];
 
@@ -43,7 +44,7 @@ function normalizePathname(pathname: string): string {
 
 export function isNavigationActive(pathname: string, href: string): boolean {
     const path = normalizePathname(pathname);
-    if (href === "/career/applications" && ["/career/pipeline", "/career/interviews"].includes(path)) return true;
+    if (href === "/career/applications" && ["/career/pipeline", "/career/interviews", "/career/follow-ups"].includes(path)) return true;
     return path === href || (href !== "/dashboard" && path.startsWith(`${href}/`));
 }
 

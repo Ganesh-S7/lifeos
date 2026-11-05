@@ -12,6 +12,7 @@ import { ApplicationForm } from "./application-form";
 import { ApplicationStatus } from "./application-status";
 import { ApplicationStatusDialog, careerStatusMessages } from "./application-status-dialog";
 import { ApplicationInterviews, interviewChangeMessages } from "./application-interviews";
+import { ApplicationFollowUp, followUpMessages } from "./application-follow-up";
 
 const timestampFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 const linkClass = "text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-primary";
@@ -60,10 +61,6 @@ function ApplicationDetails({ application }: { application: CareerApplicationDet
                     ["Name", application.recruiterName], ["Email", application.recruiterEmail], ["Phone", application.recruiterPhone],
                 ]} />
                 <DetailSection title="Notes" fields={[["Application notes", application.notes]]} />
-                <DetailSection title="Follow-up" fields={[
-                    ["Next follow-up date", application.nextFollowUpOn && formatDateDisplay(application.nextFollowUpOn)],
-                    ["Follow-up note", application.followUpNote],
-                ]} />
             </div>
             <Card className="min-w-0 self-start p-4 sm:p-5">
                 <h2 className="font-semibold">Status history</h2>
@@ -123,6 +120,12 @@ export function ApplicationDetailPage({ id }: { id: string }) {
                         </div>
                     </header>
                     <ApplicationDetails application={application} />
+                    <section id="follow-up" className="min-w-0 scroll-mt-20">
+                        <ApplicationFollowUp application={application} disabled={resource.refreshing} onChanged={(change) => {
+                            if (resource.owner) setNotice({ owner: resource.owner, id, message: followUpMessages[change] });
+                            resource.reload();
+                        }} />
+                    </section>
                     <ApplicationInterviews key={application.id} application={application} refreshing={resource.refreshing} onChanged={(result) => {
                         if (resource.owner) setNotice({ owner: resource.owner, id, message: interviewChangeMessages[result] });
                         resource.reload();
