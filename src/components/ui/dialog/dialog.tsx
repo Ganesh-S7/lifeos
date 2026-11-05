@@ -62,7 +62,7 @@ export const DialogContent = forwardRef<
 
                 <DialogPrimitive.Close
                     className={cn(
-                        "absolute right-2 top-2 flex size-11 items-center justify-center rounded-md sm:right-4 sm:top-4 sm:size-7 sm:p-1.5",
+                        "absolute right-2 top-2 flex size-11 items-center justify-center rounded-md sm:right-4 sm:top-4",
                         "text-text-muted transition-colors",
                         "hover:bg-surface-hover hover:text-text-primary",
                         "focus-visible:outline-none focus-visible:ring-2",
@@ -85,7 +85,7 @@ export function DialogHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
     return (
         <div
-            className={cn("flex flex-col gap-1.5 pr-8 sm:pr-0", className)}
+            className={cn("flex flex-col gap-1.5 pr-10", className)}
             {...props}
         />
     );

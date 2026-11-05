@@ -98,7 +98,8 @@ export function DatePicker({
                 </label>
             )}
 
-            <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+            {/* Seven 44px columns need 310px with borders; scroll locking frees the narrow-page scrollbar gutter. */}
+            <PopoverPrimitive.Root modal open={open} onOpenChange={setOpen}>
                 <PopoverPrimitive.Trigger asChild>
                     <button
                         id={id}
@@ -106,7 +107,7 @@ export function DatePicker({
                         disabled={disabled}
                         aria-describedby={errorId}
                         className={cn(
-                            "flex h-10 w-full items-center justify-between gap-2",
+                            "flex h-11 w-full items-center justify-between gap-2",
                             "rounded-md border bg-surface px-3",
                             "text-sm outline-none transition-colors",
                             "disabled:cursor-not-allowed disabled:bg-surface-subtle",
@@ -118,6 +119,7 @@ export function DatePicker({
                             !selectedDate && "text-text-muted",
                             selectedDate && "text-text-primary",
                             triggerClassName,
+                            "min-h-11 min-w-11",
                         )}
                     >
                         <span>
@@ -135,10 +137,10 @@ export function DatePicker({
                         side="bottom"
                         align="start"
                         sideOffset={6}
-                        collisionPadding={8}
+                        collisionPadding={4}
                         className={cn(
                             "z-50 rounded-lg border border-border",
-                            "bg-surface p-3 text-text-primary shadow-lg",
+                            "w-max bg-surface px-0 py-3 text-text-primary shadow-lg min-[360px]:px-3",
                             "outline-none",
                             calendarClassName,
                         )}
@@ -152,32 +154,32 @@ export function DatePicker({
                             required={required}
                             showOutsideDays
                             classNames={{
-                                root: "text-text-primary",
+                                root: "relative text-text-primary",
                                 months: "flex",
                                 month: "space-y-4",
                                 month_caption:
-                                    "relative flex items-center justify-center px-8",
+                                    "relative flex h-11 items-center justify-center px-11",
                                 caption_label:
                                     "text-sm font-semibold text-text-primary",
 
-                                nav: "absolute inset-x-0 top-0 flex items-center justify-between",
+                                nav: "absolute inset-x-0 top-0 z-10 flex items-center justify-between",
 
                                 button_previous:
-                                    "inline-flex size-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary",
+                                    "inline-flex size-11 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
 
                                 button_next:
-                                    "inline-flex size-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary",
+                                    "inline-flex size-11 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
 
                                 chevron: defaultClassNames.chevron,
 
                                 month_grid: "w-full border-collapse",
                                 weekdays: "flex",
                                 weekday:
-                                    "w-9 text-center text-[10px] font-medium uppercase text-text-muted",
+                                    "w-11 text-center text-[10px] font-medium uppercase text-text-muted",
                                 week: "mt-1 flex w-full",
-                                day: "flex size-9 items-center justify-center",
+                                day: "flex size-11 items-center justify-center",
                                 day_button:
-                                    "inline-flex size-8 items-center justify-center rounded-md text-xs font-medium transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                                    "inline-flex size-11 items-center justify-center rounded-md text-xs font-medium transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                                 selected:
                                     "bg-primary text-primary-foreground hover:bg-primary-hover",
                                 today: "font-semibold text-primary",
@@ -189,6 +191,8 @@ export function DatePicker({
                             styles={{
                                 chevron: {
                                     fill: "var(--text-secondary)",
+                                    width: 16,
+                                    height: 16,
                                 },
                             }}
                         />
