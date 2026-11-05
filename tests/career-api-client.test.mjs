@@ -1,7 +1,7 @@
 import "./helpers/register-typescript.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-const { CareerApiError, requestCareer, changeApplicationStatus } = await import("../src/features/career/api/career-api.ts");
+const { CareerApiError, requestCareer, changeApplicationStatus, loadCareerPipeline } = await import("../src/features/career/api/career-api.ts");
 
 test("Career API errors preserve HTTP status, structured code and server message with existing display behavior", async (t) => {
     for (const status of [400, 404, 409, 500]) {
@@ -41,4 +41,39 @@ test("status client uses the guarded PUT contract and preserves transport cancel
     const failure = new DOMException("Aborted", "AbortError");
     t.mock.method(globalThis, "fetch", async () => { throw failure; });
     await assert.rejects(requestCareer("/api/career/applications"), (error) => error === failure);
+});
+
+test("pipeline loader includes every cursor page and stops without an extra request", async (t) => {
+    const controller = new AbortController();
+    const calls = [];
+    const rows = Array.from({ length: 205 }, (_, id) => ({ id: String(id).padStart(3, "0"), status: "APPLIED" }));
+    t.mock.method(globalThis, "fetch", async (path, options) => {
+        assert.equal(options.signal, controller.signal);
+        calls.push(path);
+        const after = new URL(path, "http://localhost").searchParams.get("after");
+        const start = after === null ? 0 : Number(after) + 1;
+        return Response.json({ applications: rows.slice(start, start + 100), nextCursor: start + 100 < rows.length ? rows[start + 99].id : null });
+    });
+    assert.deepEqual(await loadCareerPipeline("/api/career/pipeline", { signal: controller.signal }), rows);
+    assert.deepEqual(calls, ["/api/career/pipeline", "/api/career/pipeline?after=099", "/api/career/pipeline?after=199"]);
+});
+
+test("pipeline page failures and cancellation never return a partial pipeline", async (t) => {
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+        calls++;
+        return calls === 1 ? Response.json({ applications: [{ id: "first" }], nextCursor: "first" })
+            : Response.json({ error: "INTERNAL_SERVER_ERROR", message: "Failure" }, { status: 500 });
+    });
+    await assert.rejects(loadCareerPipeline("/api/career/pipeline", {}), { status: 500 });
+    assert.equal(calls, 2);
+    const controller = new AbortController();
+    calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+        calls++;
+        controller.abort();
+        return Response.json({ applications: [], nextCursor: "next" });
+    });
+    await assert.rejects(loadCareerPipeline("/api/career/pipeline", { signal: controller.signal }), { name: "AbortError" });
+    assert.equal(calls, 1);
 });

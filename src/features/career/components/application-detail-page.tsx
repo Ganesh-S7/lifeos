@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Badge, Card, LoadError, Skeleton } from "@/components/ui";
 import { formatDateDisplay } from "@/lib/utils/date";
 import { careerApplicationsApi, careerApplicationsPath, type CareerApplicationResponse } from "../api/career-api";
@@ -10,6 +10,7 @@ import type { CareerApplicationDetailDto } from "../server/career-dto";
 import { ApplicationArchive } from "./application-archive";
 import { ApplicationForm } from "./application-form";
 import { ApplicationStatus } from "./application-status";
+import { ApplicationStatusDialog, careerStatusMessages } from "./application-status-dialog";
 
 const timestampFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 const linkClass = "text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-primary";
@@ -93,9 +94,13 @@ function ApplicationDetails({ application }: { application: CareerApplicationDet
 export function ApplicationDetailPage({ id }: { id: string }) {
     const resource = useCareerResource<CareerApplicationResponse>(`${careerApplicationsApi}/${encodeURIComponent(id)}`);
     const application = resource.data?.application;
+    const [notice, setNotice] = useState<{ owner: string; id: string; message: string }>();
     return (
         <div className="space-y-5">
             <Link href={careerApplicationsPath} className={`inline-flex min-h-11 items-center text-sm ${linkClass}`}>Back to applications</Link>
+            {notice?.owner === resource.owner && notice?.id === id &&
+                <p role="status" className="rounded-xl border border-border bg-surface p-4 text-sm">{notice.message}</p>}
+            {resource.refreshing && <p role="status" className="text-sm text-text-secondary">Refreshing application…</p>}
             {resource.error ? <LoadError message={resource.error} onRetry={resource.reload} /> : application ? (
                 <div key={resource.owner} className="space-y-5">
                     <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -109,6 +114,10 @@ export function ApplicationDetailPage({ id }: { id: string }) {
                         </div>
                         <div className="flex shrink-0 flex-wrap gap-2">
                             <ApplicationForm application={application} onSaved={(saved) => resource.replace({ application: saved })} />
+                            <ApplicationStatusDialog application={application} disabled={resource.refreshing} onChanged={(result) => {
+                                if (resource.owner) setNotice({ owner: resource.owner, id, message: careerStatusMessages[result] });
+                                resource.reload();
+                            }} />
                             <ApplicationArchive application={application} onChanged={resource.reload} />
                         </div>
                     </header>

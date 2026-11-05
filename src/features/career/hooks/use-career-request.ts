@@ -8,32 +8,37 @@ function errorMessage(error: unknown) {
     return error instanceof Error ? error.message : "The request failed. Try again.";
 }
 
-export function useCareerResource<T>(path: string) {
+export function useCareerResource<T>(
+    path: string,
+    load: (path: string, options: RequestInit) => Promise<T> = requestCareer<T>,
+) {
     const { data: session, isPending } = authClient.useSession();
     const owner = isPending ? undefined : session?.user.id;
     const [revision, setRevision] = useState(0);
+    const scope = JSON.stringify([owner, path]);
     const key = JSON.stringify([owner, path, revision]);
-    const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
+    const [result, setResult] = useState<{ key: string; scope: string; data?: T; error?: string }>();
 
     useEffect(() => {
         if (!owner) return;
         const controller = new AbortController();
-        requestCareer<T>(path, { signal: controller.signal }).then(
-            (data) => { if (!controller.signal.aborted) setResult({ key, data }); },
+        load(path, { signal: controller.signal }).then(
+            (data) => { if (!controller.signal.aborted) setResult({ key, scope, data }); },
             (error: unknown) => {
-                if (!controller.signal.aborted) setResult({ key, error: errorMessage(error) });
+                if (!controller.signal.aborted) setResult({ key, scope, error: errorMessage(error) });
             },
         );
         return () => controller.abort();
-    }, [owner, path, key]);
+    }, [owner, path, scope, key, load]);
 
-    const current = owner && result?.key === key ? result : undefined;
+    const current = owner && result?.scope === scope && (result.key === key || result.data !== undefined) ? result : undefined;
     return {
         owner,
         data: current?.data,
         error: !owner && !isPending ? "Sign in to access your applications." : current?.error,
+        refreshing: Boolean(owner && result?.scope === scope && result.key !== key),
         reload: () => setRevision((value) => value + 1),
-        replace: (data: T) => setResult({ key, data }),
+        replace: (data: T) => setResult({ key, scope, data }),
     };
 }
 
@@ -44,7 +49,11 @@ export function useCareerMutation() {
 
     useEffect(() => () => active.current?.abort(), []);
 
-    async function run<T>(write: (signal: AbortSignal) => Promise<T>, onSuccess: (value: T) => void) {
+    async function run<T>(
+        write: (signal: AbortSignal) => Promise<T>,
+        onSuccess: (value: T) => void,
+        onError?: (error: unknown) => void,
+    ) {
         if (active.current) return;
         const controller = new AbortController();
         active.current = controller;
@@ -54,7 +63,10 @@ export function useCareerMutation() {
             const result = await write(controller.signal);
             if (!controller.signal.aborted) onSuccess(result);
         } catch (cause) {
-            if (!controller.signal.aborted) setError(errorMessage(cause));
+            if (!controller.signal.aborted) {
+                setError(errorMessage(cause));
+                onError?.(cause);
+            }
         } finally {
             active.current = null;
             if (!controller.signal.aborted) setPending(false);

@@ -3,6 +3,29 @@ import type { CareerApplicationDetailDto, CareerApplicationSummaryDto } from "..
 
 export const careerApplicationsApi = "/api/career/applications";
 export const careerApplicationsPath = "/career/applications";
+export const careerPipelinePath = "/career/pipeline";
+export const careerPipelineApi = "/api/career/pipeline";
+
+export interface CareerPipelinePageResponse {
+    applications: CareerApplicationSummaryDto[];
+    nextCursor: string | null;
+}
+
+export async function loadCareerPipeline(path: string, options: RequestInit): Promise<CareerApplicationSummaryDto[]> {
+    const applications: CareerApplicationSummaryDto[] = [];
+    let after: string | null = null;
+    do {
+        options.signal?.throwIfAborted();
+        const url: string = after ? `${path}?after=${encodeURIComponent(after)}` : path;
+        const page: CareerPipelinePageResponse = await requestCareer(url, options);
+        if (page.nextCursor !== null && after !== null && page.nextCursor <= after) {
+            throw new Error("The pipeline could not load completely. Refresh and try again.");
+        }
+        applications.push(...page.applications);
+        after = page.nextCursor;
+    } while (after !== null);
+    return applications;
+}
 
 export function careerApplicationPath(id: string) {
     return `${careerApplicationsPath}/${encodeURIComponent(id)}`;

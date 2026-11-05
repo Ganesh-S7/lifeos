@@ -44,6 +44,7 @@ const stubs = {
     "next/link": `import { createElement } from "${reactUrl}";
         export default function Link({ scroll, ...props }) { return createElement("a", props); }`,
     "next/navigation": `export const useRouter = () => ({ push() {} });
+        export const usePathname = () => ${ref}.pathname ?? "/career/applications";
         export const useSearchParams = () => new URLSearchParams(${ref}.query);`,
     "@/lib/auth-client": `export const authClient = { useSession: () => ${ref}.session };`,
 };
@@ -51,15 +52,23 @@ const stubs = {
 registerHooks({
     resolve(specifier, context, nextResolve) {
         let mock = stubs[specifier];
-        if (specifier === "react" && /\/(application-form\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
+        if (specifier === "react" && /\/(application-form\.tsx|application-status-dialog\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
             mock = `export const {useId, useState, useRef, useEffect} = ${ref}.hooks;`;
         }
-        if (specifier === "../hooks/use-career-request" && /\/(applications-page|application-detail-page)\.tsx$/.test(context.parentURL ?? "")) {
+        if (specifier === "../hooks/use-career-request" && /\/(applications-page|application-detail-page|pipeline-page)\.tsx$/.test(context.parentURL ?? "")) {
             mock = `export const useCareerResource = () => ${ref}.resource;`;
         }
         if (specifier === "./application-form" && context.parentURL?.endsWith("/application-detail-page.tsx")) {
             mock = `import { createElement } from "${reactUrl}";
                 export const ApplicationForm = () => createElement("button", null, "Edit application");`;
+        }
+        if (specifier === "./application-status-dialog" && /\/(pipeline-page|application-detail-page)\.tsx$/.test(context.parentURL ?? "")) {
+            mock = `import { createElement } from "${reactUrl}";
+                export const careerStatusMessages = { updated: "Application status saved.", unchanged: "Unchanged", conflict: "Review latest data" };
+                export const ApplicationStatusDialog = (props) => {
+                    ${ref}.statusProps = props;
+                    return createElement("button", { disabled: props.disabled }, "Edit status");
+                };`;
         }
         if (specifier === "../hooks/use-career-request" && context.parentURL?.endsWith("/application-archive.tsx")) {
             mock = "export const useCareerMutation = () => ({ pending: false });";
@@ -90,6 +99,9 @@ const { ApplicationList } = await import("../src/features/career/components/appl
 const { ApplicationsPage } = await import("../src/features/career/components/applications-page.tsx");
 const { ApplicationDetailPage } = await import("../src/features/career/components/application-detail-page.tsx");
 const { useCareerResource } = await import("../src/features/career/hooks/use-career-request.ts");
+const { PipelineGroups, PipelinePage } = await import("../src/features/career/components/pipeline-page.tsx");
+const { ApplicationStatusDialog } = await import("../src/features/career/components/application-status-dialog.tsx");
+const { CareerNavigation } = await import("../src/features/career/components/career-navigation.tsx");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const markup = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 const row = {
@@ -126,6 +138,35 @@ test("application listing renders a desktop table and separate mobile cards with
     assert.match(html, /Remote/);
     assert.match(html, /Applied 1 Jan 2028/);
     assert.doesNotMatch(html, /overflow-x-auto/);
+});
+
+test("pipeline has all eight stages, correct cards, responsive columns and explicit status actions", () => {
+    const applications = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN"]
+        .map((status, index) => ({ ...row, status, id: String(index), role: status }));
+    const html = markup(PipelineGroups, { applications, onChanged() {} });
+    assert.equal((html.match(/<section /g) ?? []).length, 8);
+    for (const { status, id } of applications) {
+        assert.ok(html.includes(`href="/career/applications/${id}">${status}</a>`));
+    }
+    assert.equal((html.match(/>Edit status<\/button>/g) ?? []).length, 8);
+    assert.match(html, /md:grid-cols-2 xl:grid-cols-4/);
+    assert.doesNotMatch(html, /overflow-x|grid-cols-8/);
+    state.resource = { data: [], owner: "owner" };
+    const empty = markup(PipelinePage);
+    assert.match(empty, /No active applications yet/);
+    assert.equal((empty.match(/No applications in this stage/g) ?? []).length, 8);
+    state.resource = {};
+    assert.match(markup(PipelinePage), /Loading all applications/);
+    state.resource = { error: "Failed pipeline", reload() {} };
+    assert.match(markup(PipelinePage), /Failed pipeline.*Retry/);
+});
+
+test("Career section links mark Applications and Pipeline independently", () => {
+    state.pathname = "/career/pipeline";
+    assert.match(markup(CareerNavigation), /href="\/career\/pipeline" aria-current="page"/);
+    state.pathname = "/career/applications/example";
+    assert.match(markup(CareerNavigation), /href="\/career\/applications" aria-current="page"/);
+    state.pathname = undefined;
 });
 
 test("application page distinguishes loading, retryable errors, and filtered and unfiltered empty states", () => {
@@ -197,6 +238,100 @@ test("the resource aborts superseded requests, ignores late responses, and can r
     state.session = { data: { user: { id: "different-owner" } }, isPending: false };
     assert.equal(read("/new").data, undefined);
     state.session = { data: { user: { id: "owner" } }, isPending: false };
+});
+
+test("status dialog confirms closed-state corrections, prevents duplicate submissions and refreshes 409 conflicts", async (t) => {
+    const dialog = hookFrame();
+    const form = hookFrame();
+    const results = [];
+    const requests = [];
+    t.after(dialog.unmount);
+    t.mock.method(globalThis, "fetch", (path, options) => new Promise((resolve) => requests.push({ path, ...options, resolve })));
+    let application = { ...row, status: "ACCEPTED", statusVersion: 4 };
+    const parent = () => dialog.render(() => ApplicationStatusDialog({ application, onChanged: (result) => results.push(result) }));
+    function open() { parent().props.onOpenChange(true); }
+    const content = () => {
+        const child = React.Children.toArray(parent().props.children).at(-1);
+        return form.render(() => child.type(child.props));
+    };
+    const select = (value) => nodes(content()).find(({ props }) => props.label === "New status").props.onChange(value);
+    const submit = () => nodes(content()).find(({ type }) => type === "form").props.onSubmit({ preventDefault() {} });
+    open();
+    select("APPLIED");
+    submit();
+    assert.equal(requests.length, 0);
+    assert.ok(nodes(content()).find(({ props }) => props.role === "alert" && /Confirm/.test(props.children)));
+    nodes(content()).find(({ props }) => props.type === "checkbox").props.onChange({ target: { checked: true } });
+    submit();
+    submit();
+    assert.equal(requests.length, 1);
+    assert.deepEqual(JSON.parse(requests[0].body), { status: "APPLIED", expectedStatusVersion: 4, confirmReopen: true });
+    assert.ok(nodes(content()).find(({ props }) => props.type === "submit" && props.disabled));
+    requests[0].resolve(Response.json({ application: { ...application, status: "APPLIED", statusVersion: 5 } }));
+    await tick();
+    assert.deepEqual(results, ["updated"]);
+    assert.equal(parent().props.open, false);
+
+    application = { ...row, statusVersion: 5 };
+    open();
+    select("OFFER");
+    submit();
+    requests[1].resolve(Response.json({ error: "CONCURRENT_MODIFICATION", message: "Refresh" }, { status: 409 }));
+    await tick();
+    assert.deepEqual(results, ["updated", "conflict"]);
+    assert.equal(parent().props.open, false);
+    assert.equal(requests.length, 2);
+
+    open();
+    select("APPLIED");
+    submit();
+    requests[2].resolve(Response.json({ application }));
+    await tick();
+    assert.equal(results.at(-1), "unchanged");
+
+    open();
+    select("INTERESTED");
+    submit();
+    assert.deepEqual(JSON.parse(requests[3].body), { status: "INTERESTED", expectedStatusVersion: 5, confirmReopen: false });
+    requests[3].resolve(Response.json({ application: { ...application, status: "INTERESTED", statusVersion: 6 } }));
+    await tick();
+    assert.equal(results.at(-1), "updated");
+});
+
+test("resource refresh retains the current page data and loads updated history without navigation", async (t) => {
+    const requests = [];
+    t.mock.method(globalThis, "fetch", (path, options) => new Promise((resolve) => requests.push({ path, ...options, resolve })));
+    const owner = hookFrame();
+    t.after(owner.unmount);
+    const read = () => owner.render(() => useCareerResource("/api/career/applications/example"));
+    read();
+    requests[0].resolve(Response.json({ application: { status: "APPLIED", statusHistory: [1] } }));
+    await tick();
+    const before = read();
+    before.reload();
+    const refreshing = read();
+    assert.deepEqual(refreshing.data, before.data);
+    assert.equal(refreshing.refreshing, true);
+    requests[1].resolve(Response.json({ application: { status: "OFFER", statusHistory: [1, 2] } }));
+    await tick();
+    assert.deepEqual(read().data, { application: { status: "OFFER", statusHistory: [1, 2] } });
+    assert.equal(read().refreshing, false);
+});
+
+test("detail status callback refreshes data and updated badges and history render together", () => {
+    let reloads = 0;
+    const application = { ...row, statusVersion: 0, statusHistory: [] };
+    state.resource = { owner: "owner", data: { application }, reload() { reloads++; } };
+    markup(ApplicationDetailPage, { id: row.id });
+    state.statusProps.onChanged("updated");
+    assert.equal(reloads, 1);
+    state.resource.data.application = {
+        ...application, status: "OFFER", statusVersion: 1,
+        statusHistory: [{ id: "history", fromStatus: "APPLIED", toStatus: "OFFER", changedAt: "2028-01-01T10:00:00Z" }],
+    };
+    const html = markup(ApplicationDetailPage, { id: row.id });
+    assert.match(html, /Status history.*Applied.*Offer/);
+    assert.equal((html.match(/>Offer<\/span>/g) ?? []).length, 2);
 });
 
 test("application form validates before submitting, blocks duplicate writes, and keeps errors available for retry", async (t) => {

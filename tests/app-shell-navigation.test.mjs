@@ -101,9 +101,12 @@ test("breadcrumbs resolve implemented routes with meaningful labels and no dupli
         assert.deepEqual(items.map(({ label, href }) => [label, href]), expected);
         assert.equal(new Set(items.map((item) => item.href)).size, items.length);
     }
-    for (const path of ["/settings", "/goals", "/health/missing", "/finance/missing", "/career/pipeline", "/career/interviews", "/career/follow-ups", "/unknown"]) {
+    for (const path of ["/settings", "/goals", "/health/missing", "/finance/missing", "/career/interviews", "/career/follow-ups", "/unknown"]) {
         assert.deepEqual(resolveBreadcrumbs(path), []);
     }
+    assert.deepEqual(resolveBreadcrumbs("/career/pipeline").map(({ label, href }) => [label, href]),
+        [["Career", "/career/applications"], ["Pipeline", "/career/pipeline"]]);
+    assert.equal(isNavigationActive("/career/pipeline", "/career/applications"), true);
 });
 
 test("rendered breadcrumbs link only parents and mark the current page as non-clickable", () => {

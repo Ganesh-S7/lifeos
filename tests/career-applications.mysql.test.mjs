@@ -29,6 +29,7 @@ test("Career applications against local MySQL", {
         careerApplicationCreateSchema, careerApplicationListSchema,
         careerInterviewRequestSchema, careerStatusChangeSchema, careerApplicationUpdateSchema,
     } = await import("../src/features/career/schemas/career-request-schema.ts");
+    const { readCareerPipelinePage } = await import("../src/features/career/server/pipeline-service.ts");
     const [writer, reader] = [0, 1].map(() => new PrismaClient({
         adapter: new PrismaMariaDb(databaseAdapterOptions()),
     }));
@@ -319,5 +320,30 @@ test("Career applications against local MySQL", {
         assert.deepEqual(ids(await list({ sort: "applied-asc" })), [earliest.id, latest.id, undated.id]);
         assert.deepEqual(ids(await list({ sort: "company-asc" })), [latest.id, undated.id, earliest.id]);
         assert.deepEqual(ids(await list({ archived: "true" })), [archived.id]);
+    });
+
+    await t.test("pipeline cursor pages include all active owned applications beyond the list cap", async () => {
+        const id = `career-test-${randomUUID()}`;
+        const email = `${id}@example.invalid`;
+        await writer.user.create({ data: { id, name: "Pipeline fixture", email } });
+        owners.push({ id, email });
+        const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN"];
+        await writer.careerApplication.createMany({ data: Array.from({ length: 205 }, (_, index) => ({
+            userId: id, company: "Pipeline synthetic fixture", role: String(index), status: statuses[index % statuses.length],
+        })) });
+        await writer.careerApplication.create({ data: { userId: id, company: "Archived fixture", role: "Archived", archivedAt: new Date() } });
+        const pages = [];
+        let after;
+        do {
+            const page = await readCareerPipelinePage(reader, id, after);
+            pages.push(page);
+            after = page.nextCursor;
+        } while (after);
+        assert.deepEqual(pages.map(({ applications }) => applications.length), [100, 100, 5]);
+        const applications = pages.flatMap(({ applications }) => applications);
+        assert.equal(new Set(applications.map(({ id }) => id)).size, 205);
+        assert.equal(new Set(applications.map(({ status }) => status)).size, 8);
+        assert.ok(applications.every((row) => row.company === "Pipeline synthetic fixture" && row.archivedAt === null));
+        assert.deepEqual(await readCareerPipelinePage(reader, `missing-${randomUUID()}`), { applications: [], nextCursor: null });
     });
 });
