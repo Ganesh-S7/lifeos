@@ -1,0 +1,224 @@
+import "./helpers/register-typescript.mjs";
+import { sameOriginHeaders } from "./helpers/mutation-request.mjs";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test from "node:test";
+import { Decimal } from "@prisma/client/runtime/client";
+const {
+    careerApplicationCreateSchema,
+    careerApplicationListSchema,
+    careerApplicationStatusSchema,
+    careerInterviewRequestSchema,
+    careerInterviewStatusSchema,
+    careerInterviewTypeSchema,
+    careerStatusChangeSchema,
+} = await import("../src/features/career/schemas/career-request-schema.ts");
+const {
+    changeCareerApplicationStatus,
+    createCareerApplication,
+    listCareerApplications,
+    readCareerApplication,
+    setCareerApplicationArchived,
+} = await import("../src/features/career/server/application-service.ts");
+
+const application = { company: "Example", role: "Engineer" };
+const round = { roundNumber: 1, title: "Round one", interviewType: "TECHNICAL" };
+
+test("Career contracts use the agreed enums and reject server-managed fields", () => {
+    assert.deepEqual(careerApplicationStatusSchema.options, [
+        "INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN",
+    ]);
+    assert.deepEqual(careerInterviewStatusSchema.options, ["PLANNED", "SCHEDULED", "COMPLETED", "CANCELLED"]);
+    assert.deepEqual(careerInterviewTypeSchema.options, ["TECHNICAL", "HR", "MANAGERIAL", "SCREENING", "ASSIGNMENT", "OTHER"]);
+    assert.equal(careerApplicationCreateSchema.parse(application).status, "INTERESTED");
+    assert.equal(careerInterviewRequestSchema.parse(round).status, "PLANNED");
+    for (const field of ["userId", "id", "statusVersion", "archivedAt", "unknown"]) {
+        assert.equal(careerApplicationCreateSchema.safeParse({ ...application, [field]: "injected" }).success, false, field);
+    }
+    assert.equal(careerInterviewRequestSchema.safeParse({ ...round, applicationId: "foreign" }).success, false);
+    assert.equal(careerApplicationCreateSchema.safeParse({ ...application, status: "applied" }).success, false);
+});
+
+test("Career dates distinguish calendar days from scheduled instants and preserve IANA zones", () => {
+    for (const date of ["2026-02-29", "0999-01-01", "2026-01-01T00:00:00Z"]) {
+        assert.equal(careerApplicationCreateSchema.safeParse({ ...application, appliedOn: date }).success, false, date);
+        assert.equal(careerApplicationCreateSchema.safeParse({ ...application, nextFollowUpOn: date }).success, false, date);
+    }
+    assert.equal(careerApplicationCreateSchema.parse({ ...application, appliedOn: "2028-02-29" }).appliedOn, "2028-02-29");
+    const scheduled = { ...round, status: "SCHEDULED", scheduledAt: "2026-11-06T10:00:00+05:30", timeZone: "Asia/Kolkata" };
+    assert.equal(careerInterviewRequestSchema.parse(scheduled).timeZone, "Asia/Kolkata");
+    for (const patch of [
+        { timeZone: "Mars/Olympus" }, { timeZone: "+05:30" }, { timeZone: null },
+        { scheduledAt: null }, { scheduledAt: "2026-11-06T10:00:00" },
+    ]) {
+        assert.equal(careerInterviewRequestSchema.safeParse({ ...scheduled, ...patch }).success, false);
+    }
+});
+
+test("salary validation preserves the full DECIMAL(18,2) range and compares cents exactly", () => {
+    const max = "9999999999999999.99";
+    const salary = { ...application, expectedSalaryMin: "9999999999999999.98", expectedSalaryMax: max, salaryCurrency: "inr" };
+    assert.equal(careerApplicationCreateSchema.parse(salary).salaryCurrency, "INR");
+    assert.equal(careerApplicationCreateSchema.safeParse({ ...salary, expectedSalaryMax: "9999999999999999.97" }).success, false);
+    for (const value of [10, "abc", "1e2", "-1", "1.001", "10000000000000000"]) {
+        assert.equal(careerApplicationCreateSchema.safeParse({ ...salary, expectedSalaryMin: value }).success, false);
+    }
+    assert.equal(careerApplicationCreateSchema.safeParse({ ...salary, salaryCurrency: null }).success, false);
+});
+
+function database() {
+    const rows = [];
+    const createdAt = new Date("2026-11-05T10:00:00Z");
+    const find = ({ id, userId }) => rows.find((row) => row.id === id && row.userId === userId);
+    const addHistory = (row, entry) => row.statusHistory.push({
+        ...entry, id: String(row.statusHistory.length + 1), applicationId: row.id, changedAt: createdAt,
+    });
+    const careerApplication = {
+        async create({ data: { statusHistory, ...data }, include }) {
+            assert.ok(include.statusHistory);
+            const row = {
+                ...data,
+                id: String(rows.length + 1),
+                statusVersion: 0,
+                archivedAt: null,
+                createdAt,
+                updatedAt: createdAt,
+                interviews: [],
+                statusHistory: [],
+                expectedSalaryMin: data.expectedSalaryMin == null ? null : new Decimal(data.expectedSalaryMin),
+            };
+            addHistory(row, statusHistory.create);
+            rows.push(row);
+            return row;
+        },
+        async findUnique({ where }) {
+            return find(where) ?? null;
+        },
+        async findMany({ where, skip, take }) {
+            return rows.filter((row) => row.userId === where.userId &&
+                (where.archivedAt === null ? row.archivedAt === null : row.archivedAt !== null) &&
+                (where.status === undefined || row.status === where.status)).slice(skip, skip + take);
+        },
+        async updateMany({ where, data }) {
+            const row = find(where);
+            if (!row || (where.archivedAt === null) !== (row.archivedAt === null)) return { count: 0 };
+            row.archivedAt = data.archivedAt;
+            return { count: 1 };
+        },
+        async update({ where, data }) {
+            const row = find(where);
+            assert.ok(row);
+            assert.equal(row.statusVersion, where.statusVersion);
+            assert.equal(where.archivedAt, null);
+            row.status = data.status;
+            row.statusVersion += data.statusVersion.increment;
+            addHistory(row, data.statusHistory.create);
+            return row;
+        },
+    };
+    return {
+        careerApplication,
+        async $transaction(callback, options) {
+            assert.equal(options.isolationLevel, "Serializable");
+            return callback({ careerApplication });
+        },
+    };
+}
+
+test("creation nests initial status history in the same write and reads are owner-scoped", async () => {
+    const db = database();
+    const saved = await createCareerApplication(db, "owner", careerApplicationCreateSchema.parse({
+        ...application, status: "APPLIED", appliedOn: "2026-11-05",
+        expectedSalaryMin: "9999999999999999.99", salaryCurrency: "INR",
+    }));
+    assert.equal(saved.appliedOn, "2026-11-05");
+    assert.equal(saved.expectedSalaryMin, "9999999999999999.99");
+    assert.equal(saved.statusVersion, 0);
+    assert.equal("userId" in saved, false);
+    assert.deepEqual(saved.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [[null, "APPLIED"]]);
+    await assert.rejects(readCareerApplication(db, "other", saved.id), { status: 404 });
+    assert.deepEqual(await listCareerApplications(db, "other", careerApplicationListSchema.parse({})), {
+        applications: [], hasMore: false,
+    });
+});
+
+test("archive and restore preserve detail and history and default lists hide archived applications", async () => {
+    const db = database();
+    const { id } = await createCareerApplication(db, "owner", careerApplicationCreateSchema.parse(application));
+    await assert.rejects(setCareerApplicationArchived(db, "other", id, true), { status: 404 });
+    await setCareerApplicationArchived(db, "owner", id, true);
+    const archived = await readCareerApplication(db, "owner", id);
+    assert.ok(archived.archivedAt);
+    assert.equal(archived.statusHistory.length, 1);
+    await setCareerApplicationArchived(db, "owner", id, true);
+    assert.equal((await readCareerApplication(db, "owner", id)).archivedAt, archived.archivedAt);
+    assert.equal((await listCareerApplications(db, "owner", careerApplicationListSchema.parse({}))).applications.length, 0);
+    assert.equal((await listCareerApplications(db, "owner", careerApplicationListSchema.parse({ archived: "true" }))).applications.length, 1);
+    await assert.rejects(changeCareerApplicationStatus(db, "owner", id, {
+        status: "APPLIED", expectedStatusVersion: 0, confirmReopen: false,
+    }), { code: "APPLICATION_ARCHIVED" });
+    await setCareerApplicationArchived(db, "owner", id, false);
+    assert.equal((await readCareerApplication(db, "owner", id)).archivedAt, null);
+});
+
+test("status versions reject stale requests, current status is a no-op, and reopening requires confirmation", async () => {
+    for (const version of [undefined, -1, 0.1, "0", 2_147_483_648]) {
+        assert.equal(careerStatusChangeSchema.safeParse({ status: "APPLIED", expectedStatusVersion: version }).success, false);
+    }
+    const db = database();
+    const { id } = await createCareerApplication(db, "owner", careerApplicationCreateSchema.parse({ ...application, status: "ACCEPTED" }));
+    const change = (status, expectedStatusVersion, confirmReopen = false, userId = "owner") =>
+        changeCareerApplicationStatus(db, userId, id, careerStatusChangeSchema.parse({ status, expectedStatusVersion, confirmReopen }));
+    await assert.rejects(change("APPLIED", 0, true, "other"), { status: 404 });
+    await assert.rejects(change("APPLIED", 0), { code: "REOPEN_CONFIRMATION_REQUIRED" });
+    assert.equal((await change("ACCEPTED", 0)).statusVersion, 0);
+    assert.equal((await change("APPLIED", 0, true)).statusVersion, 1);
+    await assert.rejects(change("APPLIED", 0, true), { code: "CONCURRENT_MODIFICATION" });
+    const detail = await readCareerApplication(db, "owner", id);
+    assert.deepEqual(detail.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [
+        [null, "ACCEPTED"], ["ACCEPTED", "APPLIED"],
+    ]);
+});
+
+test("application routes enforce session ownership, trusted mutations, and private responses", async (t) => {
+    const key = Symbol.for("lifeos.career-route-test");
+    const boundary = { client: database(), session: null };
+    globalThis[key] = boundary;
+    const ref = 'globalThis[Symbol.for("lifeos.career-route-test")]';
+    const hooks = registerHooks({
+        resolve(specifier, context, nextResolve) {
+            const mock = specifier === "@/lib/auth"
+                ? `export const auth = { api: { getSession: () => ${ref}.session } };`
+                : specifier === "@/lib/prisma" ? `export const prisma = ${ref}.client;` : null;
+            if (mock) return { url: `data:text/javascript,${encodeURIComponent(mock)}`, shortCircuit: true };
+            if (specifier.startsWith("@/")) {
+                return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context);
+            }
+            return nextResolve(specifier, context);
+        },
+    });
+    t.after(() => {
+        hooks.deregister();
+        delete globalThis[key];
+    });
+
+    const collection = await import("../src/app/api/career/applications/route.ts");
+    const detail = await import("../src/app/api/career/applications/[id]/route.ts");
+    const url = "http://localhost/api/career/applications";
+    const post = (body, headers = sameOriginHeaders()) =>
+        collection.POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
+    assert.equal((await collection.GET(new Request(url))).status, 401);
+    boundary.session = { user: { id: "owner" } };
+    assert.equal((await post(application, { Origin: "https://foreign.example" })).status, 403);
+    assert.equal((await post({ ...application, userId: "foreign" })).status, 400);
+    assert.equal((await collection.GET(new Request(`${url}?userId=foreign`))).status, 400);
+    const saved = await post(application);
+    assert.equal(saved.status, 201);
+    assert.equal(saved.headers.get("Cache-Control"), "private, no-store");
+    const { application: { id } } = await saved.json();
+    const getDetail = () => detail.GET(new Request(`${url}/${id}`), { params: Promise.resolve({ id }) });
+    assert.equal((await getDetail()).status, 200);
+    boundary.session = { user: { id: "foreign" } };
+    assert.equal((await getDetail()).status, 404);
+    assert.deepEqual(await (await collection.GET(new Request(url))).json(), { applications: [], hasMore: false });
+});

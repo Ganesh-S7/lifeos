@@ -38,6 +38,7 @@ model User {
 
   healthLogs    HealthLog[]
   healthTargets HealthTargets?
+  careerApplications CareerApplication[]
 
   @@unique([email])
   @@map("user")
@@ -295,4 +296,110 @@ model FinanceSpendingPlan {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("finance_spending_plans")
+}
+
+// ============================================
+// CAREER
+// ============================================
+
+enum CareerApplicationStatus {
+  INTERESTED
+  APPLIED
+  SCREENING
+  INTERVIEW
+  OFFER
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum CareerInterviewStatus {
+  PLANNED
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum CareerInterviewType {
+  TECHNICAL
+  HR
+  MANAGERIAL
+  SCREENING
+  ASSIGNMENT
+  OTHER
+}
+
+model CareerApplication {
+  id                String                  @id @default(cuid())
+  userId            String
+  company           String
+  role              String
+  status            CareerApplicationStatus @default(INTERESTED)
+  statusVersion     Int                     @default(0)
+  location          String?
+  jobDescription    String?                 @db.Text
+  jobUrl            String?                 @db.Text
+  employmentType    String?
+  workMode          String?
+  applicationSource String?
+  appliedOn         DateTime?               @db.Date
+  expectedSalaryMin Decimal?                @db.Decimal(18, 2)
+  expectedSalaryMax Decimal?                @db.Decimal(18, 2)
+  salaryCurrency    String?                 @db.Char(3)
+  resumeLabel       String?
+  recruiterName     String?
+  recruiterEmail    String?                 @db.VarChar(254)
+  recruiterPhone    String?
+  notes             String?                 @db.Text
+  nextFollowUpOn    DateTime?               @db.Date
+  followUpNote      String?                 @db.Text
+  archivedAt        DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  user          User                             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interviews    CareerInterview[]
+  statusHistory CareerApplicationStatusHistory[]
+
+  @@index([userId, archivedAt, updatedAt, id])
+  @@index([userId, archivedAt, status, updatedAt, id])
+  @@index([userId, archivedAt, nextFollowUpOn])
+  @@map("career_applications")
+}
+
+model CareerInterview {
+  id               String                @id @default(cuid())
+  applicationId    String
+  roundNumber      Int
+  title            String
+  interviewType    CareerInterviewType
+  scheduledAt      DateTime?
+  timeZone         String?
+  interviewerName  String?
+  meetingUrl       String?               @db.Text
+  status           CareerInterviewStatus @default(PLANNED)
+  preparationNotes String?               @db.Text
+  questionsAsked   String?               @db.Text
+  feedback         String?               @db.Text
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  application CareerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, roundNumber])
+  @@index([applicationId, scheduledAt])
+  @@map("career_interviews")
+}
+
+model CareerApplicationStatusHistory {
+  id            String                   @id @default(cuid())
+  applicationId String
+  fromStatus    CareerApplicationStatus?
+  toStatus      CareerApplicationStatus
+  changedAt     DateTime                 @default(now())
+
+  application CareerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, changedAt, id])
+  @@map("career_application_status_history")
 }
