@@ -1,4 +1,4 @@
-import type { CareerApplicationCreate, CareerApplicationUpdate } from "../schemas/career-request-schema";
+import type { CareerApplicationCreate, CareerApplicationUpdate, CareerStatusChange } from "../schemas/career-request-schema";
 import type { CareerApplicationDetailDto, CareerApplicationSummaryDto } from "../server/career-dto";
 
 export const careerApplicationsApi = "/api/career/applications";
@@ -17,12 +17,27 @@ export interface CareerApplicationResponse {
     application: CareerApplicationDetailDto;
 }
 
+export class CareerApiError extends Error {
+    readonly status: number;
+    readonly code: string | null;
+    readonly serverMessage: string | null;
+
+    constructor(status: number, code: string | null, serverMessage: string | null) {
+        super(status < 500 && serverMessage !== null ? serverMessage : "Career Tracker is unavailable. Try again.");
+        this.name = "CareerApiError";
+        this.status = status;
+        this.code = code;
+        this.serverMessage = serverMessage;
+    }
+}
+
 export async function requestCareer<T>(path: string, options: RequestInit = {}): Promise<T> {
     const response = await fetch(path, { ...options, cache: "no-store", credentials: "same-origin" });
     if (!response.ok) {
         const body = await response.json().catch(() => null);
-        throw new Error(response.status < 500 && typeof body?.message === "string"
-            ? body.message : "Career Tracker is unavailable. Try again.");
+        throw new CareerApiError(response.status,
+            typeof body?.error === "string" ? body.error : null,
+            typeof body?.message === "string" ? body.message : null);
     }
     return response.json();
 }
@@ -43,4 +58,10 @@ export function updateApplication(id: string, input: CareerApplicationUpdate, si
 
 export function archiveApplication(id: string, archived: boolean, signal: AbortSignal) {
     return write<{ success: true }>(`${careerApplicationsApi}/${encodeURIComponent(id)}/archive`, "PUT", { archived }, signal);
+}
+
+export function changeApplicationStatus(id: string, input: CareerStatusChange, signal: AbortSignal) {
+    return write<{ application: CareerApplicationSummaryDto }>(
+        `${careerApplicationsApi}/${encodeURIComponent(id)}/status`, "PUT", input, signal,
+    );
 }

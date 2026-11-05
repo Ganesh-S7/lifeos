@@ -153,14 +153,18 @@ export async function changeCareerApplicationStatus(
         if (terminalStatuses.has(existing.status) && !input.confirmReopen) {
             throw new CareerApplicationError("REOPEN_CONFIRMATION_REQUIRED", "Confirm the change from a closed status.", 409);
         }
-        const saved = await tx.careerApplication.update({
+        const result = await tx.careerApplication.updateMany({
             where: { ...where, statusVersion: input.expectedStatusVersion, archivedAt: null },
             data: {
                 status: input.status,
                 statusVersion: { increment: 1 },
-                statusHistory: { create: { fromStatus: existing.status, toStatus: input.status } },
             },
         });
+        if (result.count !== 1) throw concurrentModification();
+        await tx.careerApplicationStatusHistory.create({
+            data: { applicationId: id, fromStatus: existing.status, toStatus: input.status },
+        });
+        const saved = await tx.careerApplication.findUniqueOrThrow({ where });
         return careerApplicationSummaryDto(saved);
     }, { isolationLevel: "Serializable" }).catch((error: unknown) => {
         if (error instanceof PrismaClientKnownRequestError && (error.code === "P2034" || error.code === "P2025")) {

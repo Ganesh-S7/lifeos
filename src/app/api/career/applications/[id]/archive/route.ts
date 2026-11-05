@@ -4,5 +4,5 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
-    return handleCareerApplications(request, context.params, true);
+    return handleCareerApplications(request, context.params, "archive");
 }

@@ -86,7 +86,7 @@ test("metadata replacement validates nullable fields, timestamps, and allowed li
     }
 });
 
-function database() {
+function database({ failHistory = false, statusWriteCount } = {}) {
     const rows = [];
     const createdAt = new Date("2026-11-05T10:00:00Z");
     const find = ({ id, userId }) => rows.find((row) => row.id === id && row.userId === userId);
@@ -112,7 +112,13 @@ function database() {
             return row;
         },
         async findUnique({ where }) {
-            return find(where) ?? null;
+            const row = find(where);
+            return row ? { ...row } : null;
+        },
+        async findUniqueOrThrow({ where }) {
+            const row = find(where);
+            assert.ok(row);
+            return row;
         },
         async findMany({ where, skip, take }) {
             return rows.filter((row) => row.userId === where.userId &&
@@ -121,6 +127,14 @@ function database() {
         },
         async updateMany({ where, data }) {
             const row = find(where);
+            if (where.statusVersion !== undefined) {
+                assert.equal(where.archivedAt, null);
+                if (statusWriteCount !== undefined) return { count: statusWriteCount };
+                if (!row || row.archivedAt || row.statusVersion !== where.statusVersion) return { count: 0 };
+                row.status = data.status;
+                row.statusVersion += data.statusVersion.increment;
+                return { count: 1 };
+            }
             if (where.updatedAt) {
                 if (!row || row.updatedAt.getTime() !== where.updatedAt.getTime()) return { count: 0 };
                 Object.assign(row, data);
@@ -130,22 +144,26 @@ function database() {
             row.archivedAt = data.archivedAt;
             return { count: 1 };
         },
-        async update({ where, data }) {
-            const row = find(where);
+    };
+    const careerApplicationStatusHistory = {
+        async create({ data }) {
+            if (failHistory) throw new Error("Synthetic history failure");
+            const row = rows.find(({ id }) => id === data.applicationId);
             assert.ok(row);
-            assert.equal(row.statusVersion, where.statusVersion);
-            assert.equal(where.archivedAt, null);
-            row.status = data.status;
-            row.statusVersion += data.statusVersion.increment;
-            addHistory(row, data.statusHistory.create);
-            return row;
+            addHistory(row, data);
         },
     };
     return {
         careerApplication,
         async $transaction(callback, options) {
             assert.equal(options.isolationLevel, "Serializable");
-            return callback({ careerApplication });
+            const snapshots = rows.map((row) => ({ ...row, statusHistory: [...row.statusHistory] }));
+            try {
+                return await callback({ careerApplication, careerApplicationStatusHistory });
+            } catch (error) {
+                rows.splice(0, rows.length, ...snapshots);
+                throw error;
+            }
         },
     };
 }
@@ -230,6 +248,7 @@ test("application routes enforce session ownership, trusted mutations, and priva
     const collection = await import("../src/app/api/career/applications/route.ts");
     const detail = await import("../src/app/api/career/applications/[id]/route.ts");
     const archive = await import("../src/app/api/career/applications/[id]/archive/route.ts");
+    const statusRoute = await import("../src/app/api/career/applications/[id]/status/route.ts");
     const url = "http://localhost/api/career/applications";
     const post = (body, headers = sameOriginHeaders()) =>
         collection.POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
@@ -261,9 +280,80 @@ test("application routes enforce session ownership, trusted mutations, and priva
     assert.equal((await (await collection.GET(new Request(url))).json()).applications.length, 0);
     assert.equal((await (await collection.GET(new Request(`${url}?archived=true`))).json()).applications.length, 1);
     assert.equal((await put(archive, { archived: false })).status, 200);
+
+    const transition = (status, version, confirmReopen = false) =>
+        put(statusRoute, { status, expectedStatusVersion: version, confirmReopen });
+    const assertTransition = async (status, version, confirmReopen = false) => {
+        const response = await transition(status, version, confirmReopen);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+        const { application } = await response.json();
+        assert.equal(application.status, status);
+        return application;
+    };
+    assert.equal((await assertTransition("APPLIED", 0)).statusVersion, 1);
+    assert.equal((await assertTransition("APPLIED", 1)).statusVersion, 1);
+    assert.equal((await (await getDetail()).json()).application.statusHistory.length, 2);
+    assert.equal((await assertTransition("INTERESTED", 1)).statusVersion, 2);
+    assert.equal((await transition("OFFER", 1)).status, 409);
+    for (const patch of [
+        { status: "applied", expectedStatusVersion: 2 }, { status: "OFFER" },
+        { status: "OFFER", expectedStatusVersion: 2, userId: "foreign" },
+    ]) assert.equal((await put(statusRoute, patch)).status, 400);
+    assert.equal((await put(statusRoute, { status: "OFFER", expectedStatusVersion: 2 },
+        { Origin: "https://foreign.example" })).status, 403);
+    assert.equal((await put(archive, { archived: true })).status, 200);
+    const archivedResponse = await transition("OFFER", 2);
+    assert.equal(archivedResponse.status, 409);
+    assert.equal((await archivedResponse.json()).error, "APPLICATION_ARCHIVED");
+    await put(archive, { archived: false });
+    let version = 2;
+    for (const closed of ["ACCEPTED", "REJECTED", "WITHDRAWN"]) {
+        await assertTransition(closed, version++);
+        const response = await transition("APPLIED", version);
+        assert.equal(response.status, 409);
+        assert.equal((await response.json()).error, "REOPEN_CONFIRMATION_REQUIRED");
+        await assertTransition("APPLIED", version++, true);
+    }
+    const history = (await (await getDetail()).json()).application.statusHistory;
+    assert.deepEqual(history.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [
+        [null, "INTERESTED"], ["INTERESTED", "APPLIED"], ["APPLIED", "INTERESTED"],
+        ["INTERESTED", "ACCEPTED"], ["ACCEPTED", "APPLIED"],
+        ["APPLIED", "REJECTED"], ["REJECTED", "APPLIED"],
+        ["APPLIED", "WITHDRAWN"], ["WITHDRAWN", "APPLIED"],
+    ]);
+    const missing = await statusRoute.PUT(new Request(`${url}/missing/status`, {
+        method: "PUT", headers: sameOriginHeaders(),
+        body: JSON.stringify({ status: "OFFER", expectedStatusVersion: 0 }),
+    }), { params: Promise.resolve({ id: "missing" }) });
+    assert.equal(missing.status, 404);
     boundary.session = { user: { id: "foreign" } };
     assert.equal((await getDetail()).status, 404);
     assert.equal((await put(detail, { ...update, expectedUpdatedAt: edited.updatedAt })).status, 404);
     assert.equal((await put(archive, { archived: true })).status, 404);
+    assert.equal((await transition("OFFER", version)).status, 404);
     assert.deepEqual(await (await collection.GET(new Request(url))).json(), { applications: [], hasMore: false });
+    boundary.session = null;
+    assert.equal((await transition("OFFER", version)).status, 401);
+
+    boundary.session = { user: { id: "owner" } };
+    const failureDb = database({ failHistory: true });
+    const failureRecord = await createCareerApplication(failureDb, "owner", careerApplicationCreateSchema.parse(application));
+    boundary.client.$transaction = failureDb.$transaction;
+    t.mock.method(console, "error", () => {});
+    const failed = await transition("APPLIED", 0);
+    assert.equal(failed.status, 500);
+    assert.equal((await failed.json()).error, "INTERNAL_SERVER_ERROR");
+    assert.deepEqual(await readCareerApplication(failureDb, "owner", failureRecord.id), failureRecord);
+});
+
+test("status guard requires exactly one affected row before inserting history", async () => {
+    for (const statusWriteCount of [0, 2]) {
+        const db = database({ statusWriteCount });
+        const before = await createCareerApplication(db, "owner", careerApplicationCreateSchema.parse(application));
+        await assert.rejects(changeCareerApplicationStatus(db, "owner", before.id, {
+            status: "APPLIED", expectedStatusVersion: 0, confirmReopen: false,
+        }), { code: "CONCURRENT_MODIFICATION" });
+        assert.deepEqual(await readCareerApplication(db, "owner", before.id), before);
+    }
 });

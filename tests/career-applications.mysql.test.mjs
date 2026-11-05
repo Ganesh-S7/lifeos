@@ -148,6 +148,74 @@ test("Career applications against local MySQL", {
         ]);
     });
 
+    await t.test("archive and restore serialize with status writes and preserve committed history", async () => {
+        const application = await createCareerApplication(writer, owner, input);
+        const detail = () => readCareerApplication(reader, owner, application.id);
+
+        async function archiveBeforeStatus(archived, expectedVersion) {
+            const locked = Promise.withResolvers();
+            const release = Promise.withResolvers();
+            const started = Promise.withResolvers();
+            const archive = writer.$transaction(async (tx) => {
+                await setCareerApplicationArchived(tx, owner, application.id, archived);
+                locked.resolve();
+                await release.promise;
+            }, { isolationLevel: "Serializable" });
+            // Propagate failures to the barrier instead of leaving a waiting test.
+            archive.catch(locked.reject);
+            await locked.promise;
+            const statusClient = {
+                $transaction: (callback, options) => reader.$transaction((tx) => {
+                    started.resolve();
+                    return callback(tx);
+                }, options),
+            };
+            const change = changeCareerApplicationStatus(statusClient, owner, application.id,
+                status("APPLIED", expectedVersion));
+            const outcome = Promise.allSettled([archive, change]);
+            await started.promise;
+            release.resolve();
+            const [archiveResult, statusResult] = await outcome;
+            assert.equal(archiveResult.status, "fulfilled");
+            return statusResult;
+        }
+
+        const archived = await archiveBeforeStatus(true, 0);
+        assert.equal(archived.status, "rejected");
+        assert.equal(archived.reason.code, "APPLICATION_ARCHIVED");
+        assert.equal((await detail()).statusHistory.length, 1);
+        assert.equal((await detail()).statusVersion, 0);
+
+        const restored = await archiveBeforeStatus(false, 0);
+        assert.equal(restored.status, "fulfilled");
+        assert.equal(restored.value.statusVersion, 1);
+
+        const changed = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        const statusClient = {
+            $transaction: (callback, options) => writer.$transaction(async (tx) => {
+                const result = await callback(tx);
+                changed.resolve();
+                await release.promise;
+                return result;
+            }, options),
+        };
+        const change = changeCareerApplicationStatus(statusClient, owner, application.id, status("OFFER", 1));
+        change.catch(changed.reject);
+        await changed.promise;
+        const archive = setCareerApplicationArchived(reader, owner, application.id, true);
+        const outcome = Promise.allSettled([change, archive]);
+        release.resolve();
+        for (const result of await outcome) assert.equal(result.status, "fulfilled");
+        const actual = await detail();
+        assert.ok(actual.archivedAt);
+        assert.equal(actual.status, "OFFER");
+        assert.equal(actual.statusVersion, 2);
+        assert.deepEqual(actual.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [
+            [null, "INTERESTED"], ["INTERESTED", "APPLIED"], ["APPLIED", "OFFER"],
+        ]);
+    });
+
     await t.test("a real duplicate history key rolls back both creation and status changes", async () => {
         const before = await read();
         const duplicateHistoryId = before.statusHistory[0].id;
@@ -172,7 +240,13 @@ test("Career applications against local MySQL", {
             $transaction: (callback, options) => writer.$transaction((tx) => callback({
                 careerApplication: {
                     findUnique: (args) => tx.careerApplication.findUnique(args),
-                    update: (args) => tx.careerApplication.update(collide(args)),
+                    updateMany: (args) => tx.careerApplication.updateMany(args),
+                    findUniqueOrThrow: (args) => tx.careerApplication.findUniqueOrThrow(args),
+                },
+                careerApplicationStatusHistory: {
+                    create: ({ data }) => tx.careerApplicationStatusHistory.create({
+                        data: { ...data, id: duplicateHistoryId },
+                    }),
                 },
             }), options),
         };

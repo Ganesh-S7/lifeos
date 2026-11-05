@@ -9,6 +9,7 @@ import {
     careerApplicationListSchema,
     careerApplicationParamsSchema,
     careerApplicationUpdateSchema,
+    careerStatusChangeSchema,
 } from "../schemas/career-request-schema";
 import {
     CareerApplicationError,
@@ -17,6 +18,7 @@ import {
     readCareerApplication,
     setCareerApplicationArchived,
     updateCareerApplication,
+    changeCareerApplicationStatus,
 } from "./application-service";
 
 function json(body: unknown, status = 200) {
@@ -31,7 +33,7 @@ function invalidInput(error: z.ZodError) {
     }, 400);
 }
 
-export async function handleCareerApplications(request: Request, params?: Promise<{ id: string }>, archive = false) {
+export async function handleCareerApplications(request: Request, params?: Promise<{ id: string }>, action: "metadata" | "archive" | "status" = "metadata") {
     try {
         const session = await auth.api.getSession({ headers: request.headers });
         if (!session) return json({ error: "UNAUTHORIZED", message: "Sign in to access your applications." }, 401);
@@ -46,7 +48,12 @@ export async function handleCareerApplications(request: Request, params?: Promis
             if (request.method === "GET") return json({ application: await readCareerApplication(prisma, userId, id) });
 
             const body: unknown = await request.json().catch(() => null);
-            if (archive) {
+            if (action === "status") {
+                const input = careerStatusChangeSchema.safeParse(body);
+                if (!input.success) return invalidInput(input.error);
+                return json({ application: await changeCareerApplicationStatus(prisma, userId, id, input.data) });
+            }
+            if (action === "archive") {
                 const input = careerApplicationArchiveSchema.safeParse(body);
                 if (!input.success) return invalidInput(input.error);
                 await setCareerApplicationArchived(prisma, userId, id, input.data.archived);
