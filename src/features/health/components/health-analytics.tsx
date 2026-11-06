@@ -21,7 +21,8 @@ import {
     formatHealthInteger,
     formatHealthNumber,
 } from "../utils/health-formatters";
-import { Select } from "@/components/ui";
+import { TrendRangeSelect } from "@/components/ui/trend-range-select";
+import type { TrendRange } from "@/lib/utils/trend-range";
 
 type AnalyticsMetricKey =
     | "weightKg"
@@ -32,8 +33,6 @@ type AnalyticsMetricKey =
     | "proteinGrams"
     | "carbsGrams"
     | "fiberGrams";
-
-type TrendRange = 7 | 15 | 30 | 60 | 90;
 
 interface AnalyticsMetric {
     key: AnalyticsMetricKey;
@@ -92,32 +91,6 @@ const analyticsMetrics: AnalyticsMetric[] = [
         description: "Daily fiber intake",
     },
 ];
-
-const trendRanges: {
-    value: TrendRange;
-    label: string;
-}[] = [
-        {
-            value: 7,
-            label: "1 Week",
-        },
-        {
-            value: 15,
-            label: "15 Days",
-        },
-        {
-            value: 30,
-            label: "30 Days",
-        },
-        {
-            value: 60,
-            label: "60 Days",
-        },
-        {
-            value: 90,
-            label: "90 Days",
-        },
-    ];
 
 const compactAxisFormatter = new Intl.NumberFormat("en-IN", {
     notation: "compact",
@@ -341,23 +314,7 @@ export function HealthAnalytics({
                 </div>
 
                 <div className="w-full sm:w-44">
-                    <Select
-                        label="Trend range"
-                        options={trendRanges.map((range) => ({
-                            label: range.label,
-                            value: String(range.value),
-                        }))}
-                        value={String(trendDays)}
-                        onChange={(value) => {
-                            if (!value) {
-                                return;
-                            }
-
-                            setTrendDays(
-                                Number(value) as TrendRange,
-                            );
-                        }}
-                    />
+                    <TrendRangeSelect value={trendDays} onChange={setTrendDays} />
                 </div>
             </div>
 

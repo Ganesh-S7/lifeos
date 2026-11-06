@@ -1,43 +1,49 @@
 import type { PrismaClient } from "../../../generated/prisma/client";
 import { CareerApplicationStatus } from "../../../generated/prisma/enums";
-import { careerInterviewDto } from "./career-dto";
-import { readCareerFollowUps } from "./follow-up-service";
+import { terminalStatuses } from "./application-service";
 import { followUpToday } from "../utils/follow-up-date";
-import { interviewLocalTime } from "../utils/interview-time";
 
-export async function readCareerOverview(client: Pick<PrismaClient, "careerApplication" | "careerInterview" | "careerApplicationStatusHistory">,
+const TREND_DAYS = 60;
+
+export async function readCareerOverview(client: Pick<PrismaClient, "careerApplication">,
     userId: string, timeZone: string, now = new Date()) {
     const owned = { userId, archivedAt: null };
-    const parent = { application: owned };
-    const scheduled = { ...parent, status: "SCHEDULED" as const, scheduledAt: { gte: now } };
-    const application = { select: { id: true, company: true, role: true } };
     const today = followUpToday(timeZone, now);
-    // This midnight is Prisma's DATE encoding, not an instant used to bucket dates.
-    const day = new Date(`${today}T00:00:00.000Z`);
-    const [groups, interviewCount, interviews, creations, transitions, followUps] = await Promise.all([
+    // UTC here encodes a MySQL DATE and performs calendar arithmetic. It does not
+    // reinterpret appliedOn as a viewer-local instant or shift its calendar day.
+    const end = new Date(`${today}T00:00:00.000Z`);
+    const start = new Date(end);
+    start.setUTCDate(start.getUTCDate() - TREND_DAYS + 1);
+    const [groups, days, recent] = await Promise.all([
         client.careerApplication.groupBy({ by: ["status"], where: owned, _count: { _all: true } }),
-        client.careerInterview.count({ where: scheduled }),
-        client.careerInterview.findMany({ where: scheduled, include: { application }, orderBy: [{ scheduledAt: "asc" }, { id: "asc" }], take: 5 }),
-        client.careerApplication.findMany({ where: owned, select: { id: true, company: true, role: true, createdAt: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5 }),
-        client.careerApplicationStatusHistory.findMany({ where: { ...parent, fromStatus: { not: null } }, include: { application }, orderBy: [{ changedAt: "desc" }, { id: "desc" }], take: 5 }),
-        Promise.all((["OVERDUE", "TODAY", "UPCOMING"] as const).map(async (view) => {
-            const [count, page] = await Promise.all([
-                client.careerApplication.count({ where: { ...owned, nextFollowUpOn: view === "TODAY" ? day : view === "OVERDUE" ? { lt: day } : { gt: day } } }),
-                readCareerFollowUps(client, userId, { view, timeZone, limit: 5 }, now),
-            ]);
-            return { view, count, applications: page.followUps };
-        })),
+        client.careerApplication.groupBy({ by: ["appliedOn"], where: { ...owned, appliedOn: { gte: start, lte: end } },
+            _count: { _all: true }, orderBy: { appliedOn: "asc" } }),
+        client.careerApplication.findMany({ where: owned,
+            select: { id: true, company: true, role: true, status: true, appliedOn: true, updatedAt: true },
+            orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 5 }),
     ]);
     const statusCounts = Object.fromEntries(Object.values(CareerApplicationStatus).map((status) => [status, 0])) as Record<CareerApplicationStatus, number>;
     for (const group of groups) statusCounts[group.status] = group._count._all;
-    const activity = [
-        ...creations.map(({ createdAt, ...application }) => ({ id: `created-${application.id}`, kind: "CREATED" as const, at: createdAt.toISOString(), application, fromStatus: null, toStatus: null })),
-        ...transitions.map((row) => ({ id: `status-${row.id}`, kind: "STATUS_CHANGED" as const, at: row.changedAt.toISOString(), application: row.application, fromStatus: row.fromStatus, toStatus: row.toStatus })),
-    ].sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)).slice(0, 10);
-    return { timeZone, today, activeApplicationCount: Object.values(statusCounts).reduce((sum, value) => sum + value, 0), statusCounts,
-        inProgressCount: statusCounts.APPLIED + statusCounts.SCREENING + statusCounts.INTERVIEW,
-        offerCount: statusCounts.OFFER, upcomingInterviewCount: interviewCount,
-        interviews: interviews.map(({ application, ...row }) => ({ ...careerInterviewDto(row), application,
-            viewerDate: interviewLocalTime(row.scheduledAt!, timeZone).slice(0, 10) })), followUps, activity };
+    const counts = new Map(days.filter((day) => day.appliedOn !== null)
+        .map((day) => [day.appliedOn!.toISOString().slice(0, 10), day._count._all]));
+    const trend = Array.from({ length: TREND_DAYS }, (_, index) => {
+        const date = new Date(start);
+        date.setUTCDate(date.getUTCDate() + index);
+        const day = date.toISOString().slice(0, 10);
+        return { date: day, count: counts.get(day) ?? 0 };
+    });
+    return {
+        timeZone, today,
+        totalTrackedCount: Object.values(statusCounts).reduce((sum, count) => sum + count, 0),
+        appliedTodayCount: counts.get(today) ?? 0,
+        activeApplicationCount: Object.values(CareerApplicationStatus).filter((status) => !terminalStatuses.has(status))
+            .reduce((sum, status) => sum + statusCounts[status], 0),
+        responseApplicationCount: statusCounts.SCREENING + statusCounts.INTERVIEW + statusCounts.OFFER + statusCounts.ACCEPTED + statusCounts.REJECTED,
+        statusCounts,
+        outcomeCounts: { ACCEPTED: statusCounts.ACCEPTED, REJECTED: statusCounts.REJECTED, WITHDRAWN: statusCounts.WITHDRAWN, NO_RESPONSE: statusCounts.NO_RESPONSE },
+        trend,
+        recentApplications: recent.map(({ appliedOn, updatedAt, ...application }) => ({ ...application,
+            appliedOn: appliedOn?.toISOString().slice(0, 10) ?? null, updatedAt: updatedAt.toISOString() })),
+    };
 }
 export type CareerOverview = Awaited<ReturnType<typeof readCareerOverview>>;

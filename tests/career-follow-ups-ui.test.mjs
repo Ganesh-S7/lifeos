@@ -35,7 +35,7 @@ registerHooks({
         if (specifier === "./application-form" && context.parentURL?.endsWith("/overview-page.tsx")) source = `import {createElement} from "${reactUrl}";export const ApplicationForm=()=>createElement("button",null,"Add application");`;
         if (specifier === "next/link") source = `import {createElement} from "${reactUrl}";export default function Link({scroll,...props}){return createElement("a",props);}`;
         if (specifier === "next/navigation") source = `export const useSearchParams=()=>new URLSearchParams(${ref}.query);export const useRouter=()=>({push(){}});`;
-        if (specifier === "react" && /\/(application-follow-up\.tsx|follow-ups-page\.tsx|overview-page\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
+        if (specifier === "react" && /\/(application-follow-up\.tsx|follow-ups-page\.tsx|overview-page\.tsx|trend-range-select\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
             source = `export const {useId,useState,useRef,useEffect,useSyncExternalStore}=${ref}.hooks;`;
         }
         if (specifier === "../hooks/use-career-request" && /\/(follow-ups-page|overview-page)\.tsx$/.test(context.parentURL ?? "")) source = `export const useCareerResource=()=>${ref}.resource;`;
@@ -58,33 +58,52 @@ registerHooks({
 });
 const { ApplicationFollowUp, FollowUpActions } = await import("../src/features/career/components/application-follow-up.tsx");
 const { FollowUpsPage } = await import("../src/features/career/components/follow-ups-page.tsx");
+const { ApplicationActivity } = await import("../src/features/career/components/overview-charts.tsx");
+const { TrendRangeSelect } = await import("../src/components/ui/trend-range-select.tsx");
 const { CareerOverviewPage } = await import("../src/features/career/components/overview-page.tsx");
 const row = { id: "app-1", company: "Fixture company", role: "Engineer", location: "Kolkata", status: "APPLIED",
     nextFollowUpOn: "2026-11-06", followUpNote: "Ask about next steps", updatedAt: "2026-11-06T00:00:00.000Z", archivedAt: null };
 const markup = (Component, props) => { frame = null; return renderToStaticMarkup(React.createElement(Component, props)); };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-test("Career overview renders loading, retryable error, empty state and all pipeline links", () => {
+test("Career overview renders summaries, loading, errors, empty charts and nine status links", () => {
     state.resource = {};
     assert.match(markup(CareerOverviewPage), /Loading Career overview/);
     state.resource = { error: "Overview failed", reload() {} };
     assert.match(markup(CareerOverviewPage), /Overview failed.*Retry/);
     const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"];
-    state.resource = { data: { timeZone: "Asia/Kolkata", activeApplicationCount: 0, inProgressCount: 0, offerCount: 0,
-        upcomingInterviewCount: 0, statusCounts: Object.fromEntries(statuses.map(s => [s, 0])), interviews: [], activity: [], followUps: [] } };
+    state.resource = { data: { timeZone: "Asia/Kolkata", today: "2026-11-06", totalTrackedCount: 0, appliedTodayCount: 0,
+        activeApplicationCount: 0, responseApplicationCount: 0, statusCounts: Object.fromEntries(statuses.map(s => [s, 0])),
+        trend: [{ date: "2026-11-06", count: 0 }], recentApplications: [] } };
     const html = markup(CareerOverviewPage);
-    assert.match(html, /No active applications yet/); assert.match(html, /No recent application activity/);
-    assert.doesNotMatch(html, /Upcoming interviews|Follow-up reminders|Scheduled from now/);
+    assert.match(html, /No applications tracked yet/); assert.match(html, /No recent applications/);
+    assert.match(html, /No applications submitted in the last 30 days/);
+    for (const label of ["Total Tracked", "Applied Today", "Active Applications", "Interviews / Response"]) assert.ok(html.includes(label));
     for (const status of statuses) assert.ok(html.includes(`/career/applications?status=${status}`));
-    assert.match(html, /View Applications/);
+    assert.doesNotMatch(html, /View Applications|Career quick actions/); assert.match(html, /Add application/);
+    assert.match(html, /aria-label="Overview actions"/);
     assert.doesNotMatch(html, /href="\/career\/(pipeline|interviews|follow-ups)/);
-    assert.match(html, /grid-cols-2/); assert.doesNotMatch(html, /<table|overflow-x/);
-    state.resource.data.statusCounts.INTERVIEW = 2;
-    state.resource.data.upcomingInterviewCount = 99;
-    state.resource.data.interviews = [{ title: "Dormant scheduled round" }];
-    state.resource.data.followUps = [{ view: "TODAY", count: 99, applications: [{ company: "Dormant reminder" }] }];
+    assert.match(html, /grid-cols-2/); assert.doesNotMatch(html, /overflow-x/);
+    state.resource.data.totalTrackedCount = 1;
+    state.resource.data.recentApplications = [{ id: "recent", company: "Recently updated company", role: "Engineer", status: "OFFER", appliedOn: "2026-11-06" }];
     const populated = markup(CareerOverviewPage);
-    assert.match(populated, /Applications in Interview stage/);
-    assert.doesNotMatch(populated, /99|Dormant scheduled round|Dormant reminder|Upcoming Interviews/);
+    assert.match(populated, /Recently updated company/); assert.match(populated, /href="\/career\/applications\/recent"/);
+    assert.match(populated, /datetime="2026-11-06"/i);
+    assert.doesNotMatch(populated, /Upcoming interviews|Follow-up reminders|Scheduled from now|Recent activity/);
+});
+
+test("activity chart renders every selected day including zeros and reuses the Health range options", () => {
+    const trend = Array.from({ length: 60 }, (_, i) => ({ date: new Date(Date.UTC(2026, 8, 8 + i)).toISOString().slice(0, 10), count: i === 59 ? 2 : 0 }));
+    for (const days of [7, 15, 30, 60]) {
+        const html = markup(ApplicationActivity, { trend, days, onRangeChange() {} });
+        assert.match(html, new RegExp(`2 applications submitted in the last ${days} days`));
+        assert.equal((html.match(/<th scope="row">/g) ?? []).length, days);
+        assert.match(html, /<td>0<\/td>/);
+    }
+    const health = TrendRangeSelect({ value: 30, onChange() {} });
+    const career = TrendRangeSelect({ value: 30, onChange() {}, maxDays: 60 });
+    assert.deepEqual(health.props.options.map(option => option.label), ["1 Week", "15 Days", "30 Days", "60 Days", "90 Days"]);
+    assert.deepEqual(career.props.options.map(option => option.label), ["1 Week", "15 Days", "30 Days", "60 Days"]);
+
 });
 function hookFrame() {
     const owner = { values: [], index: 0, effects: [], setups: [] };

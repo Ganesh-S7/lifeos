@@ -347,10 +347,10 @@ test("Career applications against local MySQL", {
         assert.ok((await listCareerApplications(reader, other, filter)).applications.every((row) => row.id !== saved.id));
         const { readCareerOverview } = await import("../src/features/career/server/overview-service.ts");
         const overview = await readCareerOverview(reader, id, "Asia/Kolkata");
-        assert.equal(overview.activeApplicationCount, 1);
+        assert.equal(overview.totalTrackedCount, 1);
         assert.equal(overview.statusCounts.NO_RESPONSE, 1);
         assert.equal(Object.keys(overview.statusCounts).length, 9);
-        assert.equal(overview.inProgressCount, 0);
+        assert.equal(overview.activeApplicationCount, 0);
         await setCareerApplicationArchived(writer, id, saved.id, true);
         assert.equal((await readCareerOverview(reader, id, "Asia/Kolkata")).statusCounts.NO_RESPONSE, 0);
     });

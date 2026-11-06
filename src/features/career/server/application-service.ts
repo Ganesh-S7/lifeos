@@ -8,7 +8,7 @@ const detailRelations = {
     statusHistory: { orderBy: [{ changedAt: "asc" }, { id: "asc" }] },
 } satisfies Prisma.CareerApplicationInclude;
 
-const terminalStatuses = new Set(["ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"]);
+export const terminalStatuses = new Set(["ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"]);
 
 export class CareerApplicationError extends Error {
     readonly code: string;
