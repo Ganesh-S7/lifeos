@@ -11,8 +11,6 @@ import { ApplicationArchive } from "./application-archive";
 import { ApplicationForm } from "./application-form";
 import { ApplicationStatus } from "./application-status";
 import { ApplicationStatusDialog, careerStatusMessages } from "./application-status-dialog";
-import { ApplicationInterviews, interviewChangeMessages } from "./application-interviews";
-import { ApplicationFollowUp, followUpMessages } from "./application-follow-up";
 
 const timestampFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 const linkClass = "text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-primary";
@@ -21,7 +19,7 @@ function DetailSection({ title, fields }: { title: string; fields: [string, Reac
     const present = fields.filter(([, value]) => value != null && value !== "");
     if (!present.length) return null;
     return (
-        <Card className="min-w-0 p-4 sm:p-5">
+        <section className="min-w-0">
             <h2 className="font-semibold">{title}</h2>
             <dl className="mt-4 space-y-4">
                 {present.map(([label, value]) => (
@@ -31,7 +29,7 @@ function DetailSection({ title, fields }: { title: string; fields: [string, Reac
                     </div>
                 ))}
             </dl>
-        </Card>
+        </section>
     );
 }
 
@@ -40,13 +38,16 @@ function salary(amount: string | null, currency: string | null) {
 }
 
 function ApplicationDetails({ application }: { application: CareerApplicationDetailDto }) {
+    const hasDetails = [application.employmentType, application.workMode, application.jobDescription,
+        application.appliedOn, application.applicationSource, application.resumeLabel,
+        application.expectedSalaryMin, application.expectedSalaryMax, application.recruiterName,
+        application.recruiterEmail, application.recruiterPhone, application.notes].some((value) => value != null && value !== "");
     return (
-        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-            <div className="min-w-0 space-y-4">
+        <Card className={`grid min-w-0 gap-5 p-4 sm:p-5 ${hasDetails ? "lg:grid-cols-2" : ""}`}>
+            {hasDetails && <div className="min-w-0 space-y-4">
                 <DetailSection title="Job details" fields={[
-                    ["Location", application.location], ["Employment type", application.employmentType],
+                    ["Employment type", application.employmentType],
                     ["Work mode", application.workMode],
-                    ["Job URL", application.jobUrl && <a className={linkClass} href={application.jobUrl} target="_blank" rel="noreferrer">Open job posting</a>],
                     ["Job description", application.jobDescription],
                 ]} />
                 <DetailSection title="Application information" fields={[
@@ -61,8 +62,8 @@ function ApplicationDetails({ application }: { application: CareerApplicationDet
                     ["Name", application.recruiterName], ["Email", application.recruiterEmail], ["Phone", application.recruiterPhone],
                 ]} />
                 <DetailSection title="Notes" fields={[["Application notes", application.notes]]} />
-            </div>
-            <Card className="min-w-0 self-start p-4 sm:p-5">
+            </div>}
+            <aside className={`min-w-0 self-start ${hasDetails ? "border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5" : ""}`}>
                 <h2 className="font-semibold">Status history</h2>
                 {application.statusHistory.length ? (
                     <ol className="mt-4 space-y-4 border-l border-border pl-4">
@@ -84,8 +85,8 @@ function ApplicationDetails({ application }: { application: CareerApplicationDet
                         ))}
                     </ol>
                 ) : <p className="mt-3 text-sm text-text-secondary">No history recorded.</p>}
-            </Card>
-        </div>
+            </aside>
+        </Card>
     );
 }
 
@@ -103,8 +104,10 @@ export function ApplicationDetailPage({ id }: { id: string }) {
                 <div key={resource.owner} className="space-y-5">
                     <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                         <div className="min-w-0 space-y-2">
-                            <h1 className="wrap-break-word text-2xl font-semibold tracking-tight">{application.role}</h1>
-                            <p className="wrap-break-word text-text-secondary">{application.company}</p>
+                            <h1 className="wrap-break-word text-2xl font-semibold tracking-tight">{application.company}</h1>
+                            <p className="wrap-break-word text-text-secondary">{application.role}</p>
+                            {application.location && <p className="wrap-break-word text-sm text-text-secondary">{application.location}</p>}
+                            {application.jobUrl && <a className={`inline-flex min-h-11 items-center text-sm ${linkClass}`} href={application.jobUrl} target="_blank" rel="noreferrer">Open job posting</a>}
                             <div className="flex flex-wrap items-center gap-2">
                                 <ApplicationStatus status={application.status} />
                                 {application.archivedAt && <Badge>Archived</Badge>}
@@ -120,16 +123,6 @@ export function ApplicationDetailPage({ id }: { id: string }) {
                         </div>
                     </header>
                     <ApplicationDetails application={application} />
-                    <section id="follow-up" className="min-w-0 scroll-mt-20">
-                        <ApplicationFollowUp application={application} disabled={resource.refreshing} onChanged={(change) => {
-                            if (resource.owner) setNotice({ owner: resource.owner, id, message: followUpMessages[change] });
-                            resource.reload();
-                        }} />
-                    </section>
-                    <ApplicationInterviews key={application.id} application={application} refreshing={resource.refreshing} onChanged={(result) => {
-                        if (resource.owner) setNotice({ owner: resource.owner, id, message: interviewChangeMessages[result] });
-                        resource.reload();
-                    }} />
                 </div>
             ) : (
                 <div role="status" className="space-y-3">

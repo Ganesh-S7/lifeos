@@ -72,10 +72,19 @@ test("Career overview renders loading, retryable error, empty state and all pipe
     state.resource = { data: { timeZone: "Asia/Kolkata", activeApplicationCount: 0, inProgressCount: 0, offerCount: 0,
         upcomingInterviewCount: 0, statusCounts: Object.fromEntries(statuses.map(s => [s, 0])), interviews: [], activity: [], followUps: [] } };
     const html = markup(CareerOverviewPage);
-    assert.match(html, /No active applications yet/); assert.match(html, /No upcoming scheduled interviews/); assert.match(html, /No recent application activity/);
+    assert.match(html, /No active applications yet/); assert.match(html, /No recent application activity/);
+    assert.doesNotMatch(html, /Upcoming interviews|Follow-up reminders|Scheduled from now/);
     for (const status of statuses) assert.ok(html.includes(`/career/applications?status=${status}`));
-    assert.match(html, /View Pipeline.*View Interviews.*View Follow-ups/);
+    assert.match(html, /View Applications/);
+    assert.doesNotMatch(html, /href="\/career\/(pipeline|interviews|follow-ups)/);
     assert.match(html, /grid-cols-2/); assert.doesNotMatch(html, /<table|overflow-x/);
+    state.resource.data.statusCounts.INTERVIEW = 2;
+    state.resource.data.upcomingInterviewCount = 99;
+    state.resource.data.interviews = [{ title: "Dormant scheduled round" }];
+    state.resource.data.followUps = [{ view: "TODAY", count: 99, applications: [{ company: "Dormant reminder" }] }];
+    const populated = markup(CareerOverviewPage);
+    assert.match(populated, /Applications in Interview stage/);
+    assert.doesNotMatch(populated, /99|Dormant scheduled round|Dormant reminder|Upcoming Interviews/);
 });
 function hookFrame() {
     const owner = { values: [], index: 0, effects: [], setups: [] };

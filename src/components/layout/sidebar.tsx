@@ -21,7 +21,7 @@ const navigationIcons = {
     "/dashboard": LayoutDashboard,
     "/finance": CircleDollarSign,
     "/health": HeartPulse,
-    "/career/applications": BriefcaseBusiness,
+    "/career": BriefcaseBusiness,
 };
 
 interface SidebarProps {

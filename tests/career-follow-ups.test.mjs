@@ -57,6 +57,6 @@ test("follow-up client sends scoped versioned schedule and clear requests withou
 });
 
 test("follow-up navigation retains the Career highlight and correct breadcrumbs", () => {
-    assert.equal(isNavigationActive("/career/follow-ups", "/career/applications"), true);
+    assert.equal(isNavigationActive("/career/follow-ups", "/career"), true);
     assert.deepEqual(resolveBreadcrumbs("/career/follow-ups").map(({ label }) => label), ["Career", "Follow-ups"]);
 });

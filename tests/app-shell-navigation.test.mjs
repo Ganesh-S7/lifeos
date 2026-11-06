@@ -94,9 +94,10 @@ test("breadcrumbs resolve implemented routes with meaningful labels and no dupli
         ["/finance/expenses", [["Finance", "/finance"], ["Expenses", "/finance/expenses"]]],
         ["/finance/expenses/", [["Finance", "/finance"], ["Expenses", "/finance/expenses"]]],
         ["/finance/monthly-breakdown", [["Finance", "/finance"], ["Monthly Breakdown", "/finance/monthly-breakdown"]]],
-        ["/career/applications", [["Career", "/career/applications"]]],
-        ["/career/follow-ups", [["Career", "/career/applications"], ["Follow-ups", "/career/follow-ups"]]],
-        ["/career/applications/example", [["Career", "/career/applications"], ["Application details", "/career/applications/example"]]],
+        ["/career", [["Career", "/career"]]],
+        ["/career/applications", [["Career", "/career"], ["Applications", "/career/applications"]]],
+        ["/career/follow-ups", [["Career", "/career"], ["Follow-ups", "/career/follow-ups"]]],
+        ["/career/applications/example", [["Career", "/career"], ["Application details", "/career/applications/example"]]],
     ]) {
         const items = resolveBreadcrumbs(path);
         assert.deepEqual(items.map(({ label, href }) => [label, href]), expected);
@@ -106,11 +107,11 @@ test("breadcrumbs resolve implemented routes with meaningful labels and no dupli
         assert.deepEqual(resolveBreadcrumbs(path), []);
     }
     assert.deepEqual(resolveBreadcrumbs("/career/pipeline").map(({ label, href }) => [label, href]),
-        [["Career", "/career/applications"], ["Pipeline", "/career/pipeline"]]);
-    assert.equal(isNavigationActive("/career/pipeline", "/career/applications"), true);
-    assert.equal(isNavigationActive("/career/interviews", "/career/applications"), true);
+        [["Career", "/career"], ["Pipeline", "/career/pipeline"]]);
+    assert.equal(isNavigationActive("/career/pipeline", "/career"), true);
+    assert.equal(isNavigationActive("/career/interviews", "/career"), true);
     assert.deepEqual(resolveBreadcrumbs("/career/interviews").map(({ label, href }) => [label, href]),
-        [["Career", "/career/applications"], ["Interviews", "/career/interviews"]]);
+        [["Career", "/career"], ["Interviews", "/career/interviews"]]);
 });
 
 test("rendered breadcrumbs link only parents and mark the current page as non-clickable", () => {
@@ -131,7 +132,7 @@ test("rendered breadcrumbs link only parents and mark the current page as non-cl
 });
 
 test("sidebar exposes only implemented pages and retains definitions for future destinations", () => {
-    assert.deepEqual(sidebarNavigation.map((item) => item.href), ["/dashboard", "/finance", "/health", "/career/applications"]);
+    assert.deepEqual(sidebarNavigation.map((item) => item.href), ["/dashboard", "/finance", "/health", "/career"]);
     for (const route of navigationRoutes.filter((item) => item.implemented)) {
         assert.ok(existsSync(new URL(`app/(dashboard)${route.href}/page.tsx`, root)), route.href);
     }
@@ -141,7 +142,7 @@ test("sidebar exposes only implemented pages and retains definitions for future 
     }
     state.pathname = "/finance/expenses";
     const html = render(Sidebar, { open: false, onClose() {} });
-    for (const href of ["/dashboard", "/finance", "/health", "/career/applications"]) {
+    for (const href of ["/dashboard", "/finance", "/health", "/career"]) {
         assert.ok(html.includes(`href="${href}"`));
     }
     assert.match(html, /href="\/finance"[^>]*aria-current="page"/);
@@ -218,7 +219,7 @@ test("shared dialogs fit the dynamic viewport and mobile fields retain comfortab
 
 test("phone bottom navigation reuses routes, marks Finance on expense pages and reserves safe-area space", async () => {
     const { BottomNavigation } = await import("../src/components/layout/bottom-navigation.tsx");
-    for (const [pathname, active] of [["/dashboard", "/dashboard"], ["/finance/expenses", "/finance"], ["/health", "/health"], ["/career/applications/example", "/career/applications"]]) {
+    for (const [pathname, active] of [["/dashboard", "/dashboard"], ["/finance/expenses", "/finance"], ["/health", "/health"], ["/career/applications/example", "/career"]]) {
         state.pathname = pathname;
         const html = render(BottomNavigation);
         assert.match(html, /aria-label="Primary navigation"/);

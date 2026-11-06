@@ -10,7 +10,7 @@ const icons = {
   "/dashboard": LayoutDashboard,
   "/finance": CircleDollarSign,
   "/health": HeartPulse,
-  "/career/applications": BriefcaseBusiness,
+  "/career": BriefcaseBusiness,
 };
 
 export function BottomNavigation() {

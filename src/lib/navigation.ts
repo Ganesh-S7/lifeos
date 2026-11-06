@@ -27,11 +27,11 @@ export const navigationRoutes: readonly NavigationRoute[] = [
         section: null,
     },
     { label: "Habits & Tasks", href: "/habits", implemented: false, section: "workspace" },
-    { label: "Career", href: "/career/applications", implemented: true, section: "workspace" },
-    { label: "Overview", href: "/career", implemented: true, section: null, parentHref: "/career/applications" },
-    { label: "Pipeline", href: "/career/pipeline", implemented: true, section: null, parentHref: "/career/applications" },
-    { label: "Interviews", href: "/career/interviews", implemented: true, section: null, parentHref: "/career/applications" },
-    { label: "Follow-ups", href: "/career/follow-ups", implemented: true, section: null, parentHref: "/career/applications" },
+    { label: "Career", href: "/career", implemented: true, section: "workspace" },
+    { label: "Applications", href: "/career/applications", implemented: true, section: null, parentHref: "/career" },
+    { label: "Pipeline", href: "/career/pipeline", implemented: true, section: null, parentHref: "/career" },
+    { label: "Interviews", href: "/career/interviews", implemented: true, section: null, parentHref: "/career" },
+    { label: "Follow-ups", href: "/career/follow-ups", implemented: true, section: null, parentHref: "/career" },
     { label: "Settings", href: "/settings", implemented: false, section: "manage" },
 ];
 
@@ -45,7 +45,6 @@ function normalizePathname(pathname: string): string {
 
 export function isNavigationActive(pathname: string, href: string): boolean {
     const path = normalizePathname(pathname);
-    if (href === "/career/applications" && ["/career", "/career/pipeline", "/career/interviews", "/career/follow-ups"].includes(path)) return true;
     return path === href || (href !== "/dashboard" && path.startsWith(`${href}/`));
 }
 
@@ -55,7 +54,7 @@ export function resolveBreadcrumbs(pathname: string): NavigationRoute[] {
         (route) => route.implemented && route.href === path,
     );
     if (!current) {
-        const career = sidebarNavigation.find((route) => route.href === "/career/applications");
+        const career = sidebarNavigation.find((route) => route.href === "/career");
         if (career && /^\/career\/applications\/[^/]+$/.test(path)) {
             return [career, { label: "Application details", href: path, implemented: true, section: null }];
         }

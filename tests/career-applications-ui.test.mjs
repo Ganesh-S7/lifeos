@@ -165,9 +165,11 @@ test("pipeline has all eight stages, correct cards, responsive columns and expli
     assert.match(markup(PipelinePage), /Failed pipeline.*Retry/);
 });
 
-test("Career section links mark Applications and Pipeline independently", () => {
-    state.pathname = "/career/pipeline";
-    assert.match(markup(CareerNavigation), /href="\/career\/pipeline" aria-current="page"/);
+test("Career navigation exposes only Overview and Applications", () => {
+    state.pathname = "/career";
+    const overview = markup(CareerNavigation);
+    assert.match(overview, /href="\/career" aria-current="page"/);
+    assert.doesNotMatch(overview, /href="\/career\/(pipeline|interviews|follow-ups)"/);
     state.pathname = "/career/applications/example";
     assert.match(markup(CareerNavigation), /href="\/career\/applications" aria-current="page"/);
     state.pathname = undefined;
@@ -211,7 +213,8 @@ test("detail shows archived records, precise compensation and a read-only status
     assert.match(html, /Status history.*Created as.*Interested.*datetime="2028-01-02T09:00:00.000Z"/i);
     assert.match(html, /INR 9999999999999999\.99/);
     assert.doesNotMatch(html, /Minimum salary/);
-    assert.match(html, /Next follow-up date.*4 Jan 2028/);
+    assert.doesNotMatch(html, /Next follow-up date|Interview rounds|Add interview|Mark completed|Schedule follow-up/);
+    assert.match(html, /<h1[^>]*>Example Company<\/h1>/);
     assert.match(html, /recruiter@example\.invalid/);
     assert.match(html, /Platform resume/);
     assert.match(html, /href="https:\/\/example\.invalid\/job"/);
