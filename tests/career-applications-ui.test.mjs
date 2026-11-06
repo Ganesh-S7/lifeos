@@ -14,6 +14,7 @@ let frame;
 const state = globalThis[key] = {
     session: { data: { user: { id: "owner" } }, isPending: false },
     query: "",
+    navigations: [],
     resource: {},
     hooks: {
         useId: () => "career-test",
@@ -43,7 +44,7 @@ const state = globalThis[key] = {
 const stubs = {
     "next/link": `import { createElement } from "${reactUrl}";
         export default function Link({ scroll, ...props }) { return createElement("a", props); }`,
-    "next/navigation": `export const useRouter = () => ({ push() {} });
+    "next/navigation": `export const useRouter = () => ({ push(...args) { ${ref}.navigations.push(args); } });
         export const usePathname = () => ${ref}.pathname ?? "/career/applications";
         export const useSearchParams = () => new URLSearchParams(${ref}.query);`,
     "@/lib/auth-client": `export const authClient = { useSession: () => ${ref}.session };`,
@@ -52,11 +53,14 @@ const stubs = {
 registerHooks({
     resolve(specifier, context, nextResolve) {
         let mock = stubs[specifier];
-        if (specifier === "react" && /\/(application-form\.tsx|application-status-dialog\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
+        if (specifier === "react" && /\/(application-form\.tsx|application-filters\.tsx|application-status-dialog\.tsx|use-career-request\.ts)$/.test(context.parentURL ?? "")) {
             mock = `export const {useId, useState, useRef, useEffect} = ${ref}.hooks;`;
         }
         if (specifier === "../hooks/use-career-request" && /\/(applications-page|application-detail-page|pipeline-page)\.tsx$/.test(context.parentURL ?? "")) {
             mock = `export const useCareerResource = () => ${ref}.resource;`;
+        }
+        if (specifier === "./application-filters" && context.parentURL?.endsWith("/applications-page.tsx")) {
+            mock = `export const ApplicationFilters = () => null;`;
         }
         if (specifier === "./application-form" && context.parentURL?.endsWith("/application-detail-page.tsx")) {
             mock = `import { createElement } from "${reactUrl}";
@@ -99,6 +103,7 @@ registerHooks({
 });
 
 const { ApplicationForm } = await import("../src/features/career/components/application-form.tsx");
+const { ApplicationFilters } = await import("../src/features/career/components/application-filters.tsx");
 const { ApplicationList } = await import("../src/features/career/components/application-list.tsx");
 const { ApplicationsPage } = await import("../src/features/career/components/applications-page.tsx");
 const { ApplicationDetailPage } = await import("../src/features/career/components/application-detail-page.tsx");
@@ -378,4 +383,84 @@ test("application form validates before submitting, blocks duplicate writes, and
     await tick();
     assert.deepEqual(saved, [row]);
     assert.equal(parent().props.open, false);
+});
+
+test("quick form keeps optional values mounted and preserves hidden applied date and dormant follow-up fields", async (t) => {
+    const dialog = hookFrame();
+    const form = hookFrame();
+    const requests = [];
+    t.mock.method(globalThis, "fetch", (path, options) => new Promise((resolve) => requests.push({ path, ...options, resolve })));
+    t.mock.method(globalThis, "FormData", function (values) { return { get: (name) => values[name] }; });
+    const application = { ...row, status: "INTERESTED", appliedOn: "2028-02-29", updatedAt: "2028-03-01T00:00:00.000Z", nextFollowUpOn: "2028-03-02", followUpNote: "Preserve this" };
+    const parent = () => dialog.render(() => ApplicationForm({ application, onSaved() {} }));
+    parent().props.onOpenChange(true);
+    const content = () => {
+        const child = React.Children.toArray(parent().props.children).at(-1);
+        return form.render(() => child.type(child.props));
+    };
+    let tree = content();
+    assert.equal(nodes(tree).some(({ props }) => props.label === "Applied date"), false);
+    const details = nodes(tree).find(({ type }) => type === "details");
+    assert.equal(details.props.open, false);
+    assert.ok(nodes(details).find(({ props }) => props.name === "expectedSalaryMin"));
+    details.props.onToggle({ currentTarget: { open: true } });
+    assert.equal(nodes(content()).find(({ type }) => type === "details").props.open, true);
+    details.props.onToggle({ currentTarget: { open: false } });
+    tree = content();
+    nodes(tree).find(({ type }) => type === "form").props.onSubmit({ preventDefault() {}, currentTarget: { company: "Example", role: "Engineer", expectedSalaryMin: "9999999999999999.99", salaryCurrency: "INR" } });
+    const body = JSON.parse(requests[0].body);
+    assert.equal(body.appliedOn, "2028-02-29");
+    assert.equal(body.nextFollowUpOn, application.nextFollowUpOn);
+    assert.equal(body.followUpNote, application.followUpNote);
+    assert.equal(body.expectedSalaryMin, "9999999999999999.99");
+    assert.equal("status" in body, false);
+    requests[0].resolve(Response.json({ message: "Try again" }, { status: 500 }));
+    await tick();
+});
+
+test("create form defaults to Interested and retains applied date across status toggles", () => {
+    const dialog = hookFrame(); const form = hookFrame();
+    const parent = () => dialog.render(() => ApplicationForm({ onSaved() {} }));
+    parent().props.onOpenChange(true);
+    const content = () => { const child = React.Children.toArray(parent().props.children).at(-1); return form.render(() => child.type(child.props)); };
+    const status = () => nodes(content()).find(({ props }) => props.label === "Status");
+    assert.equal(status().props.value, "INTERESTED");
+    status().props.onChange("APPLIED");
+    nodes(content()).find(({ props }) => props.label === "Applied date").props.onChange(new Date(2028, 1, 29));
+    status().props.onChange("INTERESTED");
+    assert.equal(nodes(content()).some(({ props }) => props.label === "Applied date"), false);
+    status().props.onChange("SCREENING");
+    assert.equal(nodes(content()).find(({ props }) => props.label === "Applied date").props.value.getDate(), 29);
+});
+
+test("filters retain URL search and sorting, reset pagination, and remove chips independently", (t) => {
+    const previousWindow = globalThis.window;
+    globalThis.window = { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) };
+    t.after(() => { globalThis.window = previousWindow; });
+    const owner = hookFrame();
+    const query = "q=engineer&status=APPLIED&location=Pune&sort=company-asc&offset=20";
+    state.navigations = [];
+    const read = () => owner.render(() => ApplicationFilters({ query }));
+    read();
+    let tree = read();
+    assert.ok(nodes(tree).find(({ props }) => /bottom-0/.test(props.className ?? "")));
+    nodes(tree).find(({ props }) => props["aria-label"] === "Remove Status filter").props.onClick();
+    let url = new URL(state.navigations.at(-1)[0], "http://localhost");
+    assert.equal(url.searchParams.get("q"), "engineer");
+    assert.equal(url.searchParams.get("sort"), "company-asc");
+    assert.equal(url.searchParams.has("status"), false);
+    assert.equal(url.searchParams.has("offset"), false);
+    nodes(tree).find(({ props }) => props.children === "Clear All").props.onClick();
+    assert.equal(state.navigations.at(-1)[0], "/career/applications?sort=company-asc");
+    t.mock.method(globalThis, "FormData", function (values) { return { get: (name) => values[name] }; });
+    nodes(tree).find(({ props }) => props.label === "Status").props.onChange("OFFER");
+    tree = read();
+    nodes(tree).find(({ props }) => props["aria-label"] === "Filter applications").props.onSubmit({ preventDefault() {}, currentTarget: { location: "Mumbai", workMode: "Remote" } });
+    url = new URL(state.navigations.at(-1)[0], "http://localhost");
+    assert.equal(url.searchParams.get("status"), "OFFER");
+    assert.equal(url.searchParams.get("q"), "engineer");
+    assert.equal(url.searchParams.get("location"), "Mumbai");
+    assert.equal(url.searchParams.get("workMode"), "Remote");
+    assert.equal(url.searchParams.get("sort"), "company-asc");
+    owner.unmount();
 });
