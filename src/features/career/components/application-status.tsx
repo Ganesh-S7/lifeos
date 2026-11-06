@@ -10,11 +10,12 @@ const labels: Record<CareerApplicationStatus, string> = {
     ACCEPTED: "Accepted",
     REJECTED: "Rejected",
     WITHDRAWN: "Withdrawn",
+    NO_RESPONSE: "No response",
 };
 
 const variants = {
     INTERESTED: "neutral", APPLIED: "brand", SCREENING: "info", INTERVIEW: "info",
-    OFFER: "warning", ACCEPTED: "success", REJECTED: "danger", WITHDRAWN: "neutral",
+    OFFER: "warning", ACCEPTED: "success", REJECTED: "danger", WITHDRAWN: "neutral", NO_RESPONSE: "neutral",
 } as const;
 
 export const applicationStatusOptions = Object.values(CareerApplicationStatus).map((value) => ({ value, label: labels[value] }));

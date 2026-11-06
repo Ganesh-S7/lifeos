@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
 const { readCareerOverview } = await import("../src/features/career/server/overview-service.ts");
-const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN"];
+const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"];
 const now = new Date("2026-11-05T18:30:00Z");
 function fixture(empty = false) {
     const calls = [];
@@ -26,8 +26,8 @@ test("overview aggregates all statuses and exact totals without unbounded applic
     const { client, calls } = fixture();
     const result = await readCareerOverview(client, "owner", "Asia/Kolkata", now);
     assert.deepEqual(Object.keys(result.statusCounts), statuses);
-    assert.deepEqual(Object.values(result.statusCounts), Array(8).fill(2));
-    assert.equal(result.activeApplicationCount, 16); assert.equal(result.inProgressCount, 6); assert.equal(result.offerCount, 2);
+    assert.deepEqual(Object.values(result.statusCounts), Array(9).fill(2));
+    assert.equal(result.activeApplicationCount, 18); assert.equal(result.inProgressCount, 6); assert.equal(result.offerCount, 2);
     assert.equal(result.upcomingInterviewCount, 6);
     assert.equal(result.interviews[0].viewerDate, "2026-11-06");
     assert.equal(result.interviews[0].scheduledAt, now.toISOString());
@@ -50,10 +50,10 @@ test("follow-up buckets use viewer calendar midnight at the Kolkata/UTC boundary
         assert.deepEqual(result.followUps.map(({ view, count }) => [view, count]), [["OVERDUE", 3], ["TODAY", 3], ["UPCOMING", 3]]);
     }
 });
-test("empty overview returns all eight zero counts and bounded empty sections", async () => {
+test("empty overview returns all nine zero counts and bounded empty sections", async () => {
     const result = await readCareerOverview(fixture(true).client, "owner", "UTC", now);
     assert.equal(result.activeApplicationCount, 0); assert.equal(result.upcomingInterviewCount, 0);
-    assert.deepEqual(Object.values(result.statusCounts), Array(8).fill(0));
+    assert.deepEqual(Object.values(result.statusCounts), Array(9).fill(0));
     assert.deepEqual(result.activity, []); assert.deepEqual(result.interviews, []);
 });
 

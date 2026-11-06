@@ -27,7 +27,7 @@ const round = { roundNumber: 1, title: "Round one", interviewType: "TECHNICAL" }
 
 test("Career contracts use the agreed enums and reject server-managed fields", () => {
     assert.deepEqual(careerApplicationStatusSchema.options, [
-        "INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN",
+        "INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE",
     ]);
     assert.deepEqual(careerInterviewStatusSchema.options, ["PLANNED", "SCHEDULED", "COMPLETED", "CANCELLED"]);
     assert.deepEqual(careerInterviewTypeSchema.options, ["TECHNICAL", "HR", "MANAGERIAL", "SCREENING", "ASSIGNMENT", "OTHER"]);
@@ -54,6 +54,29 @@ test("Career dates distinguish calendar days from scheduled instants and preserv
     ]) {
         assert.equal(careerInterviewRequestSchema.safeParse({ ...scheduled, ...patch }).success, false);
     }
+});
+
+test("NO_RESPONSE creates initial history, filters exactly and requires confirmed versioned reopening", async () => {
+    const db = database();
+    const input = careerApplicationCreateSchema.parse({ ...application, status: "NO_RESPONSE" });
+    const saved = await createCareerApplication(db, "owner", input);
+    assert.deepEqual(saved.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [[null, "NO_RESPONSE"]]);
+    const query = careerApplicationListSchema.parse({ status: "NO_RESPONSE" });
+    assert.deepEqual((await listCareerApplications(db, "owner", query)).applications.map(({ id }) => id), [saved.id]);
+    assert.deepEqual((await listCareerApplications(db, "other", query)).applications, []);
+    const change = (status, expectedStatusVersion, confirmReopen = false) => changeCareerApplicationStatus(db, "owner", saved.id,
+        careerStatusChangeSchema.parse({ status, expectedStatusVersion, confirmReopen }));
+    assert.equal((await change("NO_RESPONSE", 0)).statusVersion, 0);
+    await assert.rejects(change("APPLIED", 0), { code: "REOPEN_CONFIRMATION_REQUIRED" });
+    assert.equal((await change("APPLIED", 0, true)).statusVersion, 1);
+    assert.equal((await change("NO_RESPONSE", 1)).statusVersion, 2);
+    await assert.rejects(change("APPLIED", 1, true), { code: "CONCURRENT_MODIFICATION" });
+    const actual = await readCareerApplication(db, "owner", saved.id);
+    assert.equal(actual.status, "NO_RESPONSE");
+    assert.deepEqual(actual.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [
+        [null, "NO_RESPONSE"], ["NO_RESPONSE", "APPLIED"], ["APPLIED", "NO_RESPONSE"],
+    ]);
+    assert.equal(careerApplicationStatusSchema.safeParse("no_response").success, false);
 });
 
 test("salary validation preserves the full DECIMAL(18,2) range and compares cents exactly", () => {
@@ -308,7 +331,7 @@ test("application routes enforce session ownership, trusted mutations, and priva
     assert.equal((await archivedResponse.json()).error, "APPLICATION_ARCHIVED");
     await put(archive, { archived: false });
     let version = 2;
-    for (const closed of ["ACCEPTED", "REJECTED", "WITHDRAWN"]) {
+    for (const closed of ["ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"]) {
         await assertTransition(closed, version++);
         const response = await transition("APPLIED", version);
         assert.equal(response.status, 409);
@@ -321,6 +344,7 @@ test("application routes enforce session ownership, trusted mutations, and priva
         ["INTERESTED", "ACCEPTED"], ["ACCEPTED", "APPLIED"],
         ["APPLIED", "REJECTED"], ["REJECTED", "APPLIED"],
         ["APPLIED", "WITHDRAWN"], ["WITHDRAWN", "APPLIED"],
+        ["APPLIED", "NO_RESPONSE"], ["NO_RESPONSE", "APPLIED"],
     ]);
     const missing = await statusRoute.PUT(new Request(`${url}/missing/status`, {
         method: "PUT", headers: sameOriginHeaders(),

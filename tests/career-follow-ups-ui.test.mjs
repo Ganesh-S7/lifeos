@@ -68,7 +68,7 @@ test("Career overview renders loading, retryable error, empty state and all pipe
     assert.match(markup(CareerOverviewPage), /Loading Career overview/);
     state.resource = { error: "Overview failed", reload() {} };
     assert.match(markup(CareerOverviewPage), /Overview failed.*Retry/);
-    const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN"];
+    const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"];
     state.resource = { data: { timeZone: "Asia/Kolkata", activeApplicationCount: 0, inProgressCount: 0, offerCount: 0,
         upcomingInterviewCount: 0, statusCounts: Object.fromEntries(statuses.map(s => [s, 0])), interviews: [], activity: [], followUps: [] } };
     const html = markup(CareerOverviewPage);

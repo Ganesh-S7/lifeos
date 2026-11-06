@@ -149,21 +149,21 @@ test("application listing renders a desktop table and separate mobile cards with
     assert.doesNotMatch(html, /overflow-x-auto/);
 });
 
-test("pipeline has all eight stages, correct cards, responsive columns and explicit status actions", () => {
-    const applications = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN"]
+test("pipeline has all nine stages, correct cards, responsive columns and explicit status actions", () => {
+    const applications = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"]
         .map((status, index) => ({ ...row, status, id: String(index), role: status }));
     const html = markup(PipelineGroups, { applications, onChanged() {} });
-    assert.equal((html.match(/<section /g) ?? []).length, 8);
+    assert.equal((html.match(/<section /g) ?? []).length, 9);
     for (const { status, id } of applications) {
         assert.ok(html.includes(`href="/career/applications/${id}">${status}</a>`));
     }
-    assert.equal((html.match(/>Edit status<\/button>/g) ?? []).length, 8);
+    assert.equal((html.match(/>Edit status<\/button>/g) ?? []).length, 9);
     assert.match(html, /md:grid-cols-2 xl:grid-cols-4/);
     assert.doesNotMatch(html, /overflow-x|grid-cols-8/);
     state.resource = { data: [], owner: "owner" };
     const empty = markup(PipelinePage);
     assert.match(empty, /No active applications yet/);
-    assert.equal((empty.match(/No applications in this stage/g) ?? []).length, 8);
+    assert.equal((empty.match(/No applications in this stage/g) ?? []).length, 9);
     state.resource = {};
     assert.match(markup(PipelinePage), /Loading all applications/);
     state.resource = { error: "Failed pipeline", reload() {} };
@@ -463,4 +463,34 @@ test("filters retain URL search and sorting, reset pagination, and remove chips 
     assert.equal(url.searchParams.get("workMode"), "Remote");
     assert.equal(url.searchParams.get("sort"), "company-asc");
     owner.unmount();
+});
+
+test("No response is selectable on the quick form and requires confirmation in the status dialog", async (t) => {
+    const requests = [];
+    t.mock.method(globalThis, "fetch", (path, options) => new Promise((resolve) => requests.push({ path, ...options, resolve })));
+    t.mock.method(globalThis, "FormData", function (values) { return { get: (name) => values[name] }; });
+    const dialog = hookFrame(); const form = hookFrame();
+    const parent = () => dialog.render(() => ApplicationForm({ onSaved() {} }));
+    parent().props.onOpenChange(true);
+    const content = () => { const child = React.Children.toArray(parent().props.children).at(-1); return form.render(() => child.type(child.props)); };
+    const selector = nodes(content()).find(({ props }) => props.label === "Status");
+    assert.ok(selector.props.options.some(({ value, label }) => value === "NO_RESPONSE" && label === "No response"));
+    selector.props.onChange("NO_RESPONSE");
+    assert.ok(nodes(content()).find(({ props }) => props.label === "Applied date"));
+    nodes(content()).find(({ type }) => type === "form").props.onSubmit({ preventDefault() {}, currentTarget: { company: "Fixture", role: "Engineer" } });
+    assert.equal(JSON.parse(requests[0].body).status, "NO_RESPONSE");
+    requests[0].resolve(Response.json({ application: row })); await tick();
+
+    const statusDialog = hookFrame(); const statusForm = hookFrame();
+    const statusParent = () => statusDialog.render(() => ApplicationStatusDialog({ application: { ...row, status: "NO_RESPONSE", statusVersion: 7 }, onChanged() {} }));
+    statusParent().props.onOpenChange(true);
+    const statusContent = () => { const child = React.Children.toArray(statusParent().props.children).at(-1); return statusForm.render(() => child.type(child.props)); };
+    nodes(statusContent()).find(({ props }) => props.label === "New status").props.onChange("APPLIED");
+    const submit = () => nodes(statusContent()).find(({ type }) => type === "form").props.onSubmit({ preventDefault() {} });
+    submit(); assert.equal(requests.length, 1);
+    assert.ok(nodes(statusContent()).find(({ props }) => props.role === "alert"));
+    nodes(statusContent()).find(({ props }) => props.type === "checkbox").props.onChange({ target: { checked: true } });
+    submit();
+    assert.deepEqual(JSON.parse(requests[1].body), { status: "APPLIED", expectedStatusVersion: 7, confirmReopen: true });
+    requests[1].resolve(Response.json({ application: row })); await tick();
 });

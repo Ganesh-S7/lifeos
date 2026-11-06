@@ -57,7 +57,7 @@ function StatusDialogContent({ application, mutation, onChanged, onClose }: {
     const [confirmed, setConfirmed] = useState(false);
     const [validation, setValidation] = useState("");
     const reopening = status !== application.status &&
-        ["ACCEPTED", "REJECTED", "WITHDRAWN"].includes(application.status);
+        ["ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"].includes(application.status);
 
     function submit() {
         if (mutation.isPending()) return;

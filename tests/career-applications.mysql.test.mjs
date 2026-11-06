@@ -322,12 +322,45 @@ test("Career applications against local MySQL", {
         assert.deepEqual(ids(await list({ archived: "true" })), [archived.id]);
     });
 
+    await t.test("NO_RESPONSE persists in application and history enums with confirmed reopening, filters and overview counts", async () => {
+        const id = `career-test-${randomUUID()}`;
+        const email = `${id}@example.invalid`;
+        await writer.user.create({ data: { id, name: "No response fixture", email } });
+        owners.push({ id, email });
+        const saved = await createCareerApplication(writer, id, careerApplicationCreateSchema.parse({
+            company: "Synthetic no response fixture", role: "Engineer", status: "NO_RESPONSE",
+        }));
+        assert.equal(saved.statusVersion, 0);
+        assert.deepEqual(saved.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [[null, "NO_RESPONSE"]]);
+        const change = (value, version, confirm = false) => changeCareerApplicationStatus(writer, id, saved.id, status(value, version, confirm));
+        assert.equal((await change("NO_RESPONSE", 0)).statusVersion, 0);
+        await assert.rejects(change("APPLIED", 0), { code: "REOPEN_CONFIRMATION_REQUIRED" });
+        assert.equal((await change("APPLIED", 0, true)).statusVersion, 1);
+        assert.equal((await change("NO_RESPONSE", 1)).statusVersion, 2);
+        await assert.rejects(change("APPLIED", 1, true), { code: "CONCURRENT_MODIFICATION" });
+        const detail = await readCareerApplication(reader, id, saved.id);
+        assert.deepEqual(detail.statusHistory.map(({ fromStatus, toStatus }) => [fromStatus, toStatus]), [
+            [null, "NO_RESPONSE"], ["NO_RESPONSE", "APPLIED"], ["APPLIED", "NO_RESPONSE"],
+        ]);
+        const filter = careerApplicationListSchema.parse({ status: "NO_RESPONSE" });
+        assert.deepEqual((await listCareerApplications(reader, id, filter)).applications.map(({ id }) => id), [saved.id]);
+        assert.ok((await listCareerApplications(reader, other, filter)).applications.every((row) => row.id !== saved.id));
+        const { readCareerOverview } = await import("../src/features/career/server/overview-service.ts");
+        const overview = await readCareerOverview(reader, id, "Asia/Kolkata");
+        assert.equal(overview.activeApplicationCount, 1);
+        assert.equal(overview.statusCounts.NO_RESPONSE, 1);
+        assert.equal(Object.keys(overview.statusCounts).length, 9);
+        assert.equal(overview.inProgressCount, 0);
+        await setCareerApplicationArchived(writer, id, saved.id, true);
+        assert.equal((await readCareerOverview(reader, id, "Asia/Kolkata")).statusCounts.NO_RESPONSE, 0);
+    });
+
     await t.test("pipeline cursor pages include all active owned applications beyond the list cap", async () => {
         const id = `career-test-${randomUUID()}`;
         const email = `${id}@example.invalid`;
         await writer.user.create({ data: { id, name: "Pipeline fixture", email } });
         owners.push({ id, email });
-        const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN"];
+        const statuses = ["INTERESTED", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "ACCEPTED", "REJECTED", "WITHDRAWN", "NO_RESPONSE"];
         await writer.careerApplication.createMany({ data: Array.from({ length: 205 }, (_, index) => ({
             userId: id, company: "Pipeline synthetic fixture", role: String(index), status: statuses[index % statuses.length],
         })) });
@@ -342,7 +375,7 @@ test("Career applications against local MySQL", {
         assert.deepEqual(pages.map(({ applications }) => applications.length), [100, 100, 5]);
         const applications = pages.flatMap(({ applications }) => applications);
         assert.equal(new Set(applications.map(({ id }) => id)).size, 205);
-        assert.equal(new Set(applications.map(({ status }) => status)).size, 8);
+        assert.equal(new Set(applications.map(({ status }) => status)).size, 9);
         assert.ok(applications.every((row) => row.company === "Pipeline synthetic fixture" && row.archivedAt === null));
         assert.deepEqual(await readCareerPipelinePage(reader, `missing-${randomUUID()}`), { applications: [], nextCursor: null });
     });

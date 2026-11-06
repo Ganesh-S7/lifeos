@@ -311,6 +311,7 @@ enum CareerApplicationStatus {
   ACCEPTED
   REJECTED
   WITHDRAWN
+  NO_RESPONSE
 }
 
 enum CareerInterviewStatus {
