@@ -21,15 +21,20 @@ const identities = {
     MILESTONE: { Icon: ListChecks, tone: "bg-success-subtle text-success-foreground" },
 };
 
-export function GoalIdentity({ goal }: { goal: Pick<Goal, "trackingType" | "category"> }) {
+export function GoalIdentity({ goal, title }: { goal: Pick<Goal, "trackingType" | "category">; title?: string }) {
     const { Icon, tone } = identities[goal.trackingType];
     return <div className="flex min-w-0 items-center gap-2.5">
-        <span className={"grid size-10 shrink-0 place-items-center rounded-xl " + tone}>
-            <Icon aria-hidden="true" className="size-5" />
+        <span className={`grid shrink-0 place-items-center ${title ? "size-9 rounded-lg" : "size-10 rounded-xl"} ${tone}`}>
+            <Icon aria-hidden="true" className={title ? "size-4" : "size-5"} />
         </span>
         <div className="min-w-0">
-            <p className="text-xs font-semibold text-text-primary">{categoryLabel(goal.category) ?? "Uncategorized"}</p>
-            <p className="text-xs text-text-secondary">{trackingLabels[goal.trackingType]}</p>
+            {title ? <>
+                <p className="wrap-anywhere text-sm font-semibold text-text-primary">{title}</p>
+                <p className="mt-0.5 text-xs text-text-secondary">{categoryLabel(goal.category) ?? "Uncategorized"} · {trackingLabels[goal.trackingType]}</p>
+            </> : <>
+                <p className="text-xs font-semibold text-text-primary">{categoryLabel(goal.category) ?? "Uncategorized"}</p>
+                <p className="text-xs text-text-secondary">{trackingLabels[goal.trackingType]}</p>
+            </>}
         </div>
     </div>;
 }
@@ -39,6 +44,28 @@ export function GoalTargetDate({ date }: { date: string }) {
         <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />
         Target <time dateTime={date}>{formatDateDisplay(date)}</time>
     </span>;
+}
+
+export function ActiveGoalRow({ goal }: { goal: Goal }) {
+    return <li className="min-w-0">
+        <Link href={goalPath(goal.id)}
+            className="group grid min-h-11 min-w-0 gap-3 rounded-lg px-1 py-3.5 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-primary sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-center sm:px-2">
+            <div className="min-w-0 space-y-2">
+                <GoalIdentity goal={goal} title={goal.title} />
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <GoalBadge status={goal.status} />
+                    {goal.targetDate && <GoalTargetDate date={goal.targetDate} />}
+                </div>
+            </div>
+            {goal.progress.visualPercent !== null && <div className="min-w-0">
+                {goal.trackingType === "MEASURABLE" && <p className="mb-1 wrap-anywhere text-xs font-medium tabular-nums text-text-secondary">
+                    {goal.currentValue} / {goal.targetValue} {goal.unit}
+                </p>}
+                <GoalProgress progress={goal.progress} />
+            </div>}
+            <ArrowUpRight aria-hidden="true" className="hidden size-4 text-primary sm:col-start-3 sm:block" />
+        </Link>
+    </li>;
 }
 
 export function MeasurableProgress({ goal, progress, detail = false }: {

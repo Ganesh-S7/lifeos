@@ -46,7 +46,9 @@ function WeekCell({ day, name, today, locked, onSelect }: {
             data-week-date={day.date} data-week-state={day.state} className={surface}>{mark}</div>;
 }
 
-export function WeeklyHabitTracker({ refreshKey, onChanged }: { refreshKey?: number; onChanged: () => void }) {
+export function WeeklyHabitTracker({ refreshKey, onChanged, overview = false }: {
+    refreshKey?: number; onChanged: () => void; overview?: boolean;
+}) {
     const [offset, setOffset] = useState(0);
     const [selection, setSelection] = useState<Selection | null>(null);
     const [feedback, setFeedback] = useState("");
@@ -70,20 +72,25 @@ export function WeeklyHabitTracker({ refreshKey, onChanged }: { refreshKey?: num
         }, () => { setSelection(null); resource.reload(); onChanged(); });
     }
 
-    return <Card role="region" aria-labelledby={headingId} className="min-w-0 rounded-2xl bg-surface-elevated">
+    return <Card role="region" aria-labelledby={headingId}
+        className={"min-w-0 rounded-2xl bg-surface-elevated " + (overview ? "border-primary/25 shadow-none" : "")}>
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-3 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-subtle text-primary"><CalendarDays aria-hidden="true" className="size-5" /></span>
                 <div>
                     <h2 id={headingId} ref={heading} tabIndex={-1} className="font-semibold tracking-tight">Weekly Habit Tracker</h2>
                     <p className="text-xs text-text-secondary">{data ? formatDateDisplay(data.dates[0]) + " – " + formatDateDisplay(data.dates[6]) : "Your Monday–Sunday check-ins"}</p>
+                    {overview && <p className="mt-1 text-xs text-text-secondary">Check in here and see your progress for the week.</p>}
                 </div>
             </div>
             <Badge variant="brand">This week</Badge>
         </header>
         {resource.error ? <div className="p-3"><LoadError message={resource.error} onRetry={resource.reload} /></div>
             : !data ? <div className="p-3"><HabitsLoading /></div>
-            : !data.habits.length ? <p className="p-4 text-sm text-text-secondary">{offset ? "No more active habits." : "No active habits to track this week."}</p>
+            : !data.habits.length ? <div className={overview ? "px-4 py-5 sm:px-5" : "p-4"}>
+                <p className="text-sm text-text-secondary">{offset ? "No more active habits." : "No active habits to track this week."}</p>
+                {overview && offset === 0 && <p className="mt-1 text-xs text-text-secondary">Add a habit to start checking in.</p>}
+            </div>
             : <>
                 <div aria-hidden="true" className={`hidden items-center gap-2 border-b border-border bg-surface-subtle/50 px-4 py-1.5 text-xs font-medium text-text-secondary lg:grid ${columns}`}>
                     <span>Habit</span><span>Weekly progress</span>

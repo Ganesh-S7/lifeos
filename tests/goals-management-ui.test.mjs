@@ -151,19 +151,21 @@ test("overview shows loading and errors without misleading totals", () => {
     assert.match(markup(GoalsHabitsOverviewPage), /Overview unavailable/);
 });
 
+const emptyOverview = {
+    days: 7, openGoalCount: 0, completedGoalCount: 0, activeHabitCount: 0, goalCount: 0, habitCount: 0,
+    todayProgress: { completed: 0, eligible: 0 },
+    todayHabits: { today: "2026-11-07", pendingCount: 0, scheduledCount: 0, habits: [] },
+    statusCounts: { NOT_STARTED: 0, IN_PROGRESS: 0, PAUSED: 0, COMPLETED: 0, CANCELLED: 0 },
+    activity: Array.from({ length: 7 }, (_, index) => ({ date: "2026-11-0" + (index + 1), count: 0 })),
+    activeGoals: [],
+};
+
 test("empty Overview shows all five status links and a meaningful Today denominator", () => {
     state.query = "days=7";
     state.week = { data: { today: "2026-11-07", nextOffset: null, habits: [], dates: [
         "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08",
     ] } };
-    state.resource = { owner: "owner", data: {
-        days: 7, openGoalCount: 0, completedGoalCount: 0, activeHabitCount: 0, goalCount: 0, habitCount: 0,
-        todayProgress: { completed: 0, eligible: 0 },
-        todayHabits: { today: "2026-11-07", pendingCount: 0, scheduledCount: 0, habits: [] },
-        statusCounts: { NOT_STARTED: 0, IN_PROGRESS: 0, PAUSED: 0, COMPLETED: 0, CANCELLED: 0 },
-        activity: Array.from({ length: 7 }, (_, index) => ({ date: "2026-11-0" + (index + 1), count: 0 })),
-        activeGoals: [],
-    } };
+    state.resource = { owner: "owner", data: emptyOverview };
     const html = markup(GoalsHabitsOverviewPage);
     for (const status of ["NOT_STARTED", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"]) {
         assert.ok(html.includes('href="/goals-habits/goals?view=ALL&amp;status=' + status + '"'));
@@ -172,5 +174,29 @@ test("empty Overview shows all five status links and a meaningful Today denomina
         assert.ok(html.includes(text));
     }
     assert.match(html, /Daily completion counts for the last 7 days/);
-    assert.match(html, /View all active goals/);
+    assert.match(html, /View all goals/);
+});
+
+test("Overview keeps its four metrics and renders compact progress only for trackable active goals", () => {
+    state.query = "days=7";
+    state.week = undefined;
+    state.resource = { owner: "owner", data: { ...emptyOverview, openGoalCount: 3, activeHabitCount: 5,
+        todayProgress: { completed: 1, eligible: 4 },
+        activeGoals: [
+            { ...goal, targetDate: "2026-12-14", progress: { percentage: null, visualPercent: null } },
+            { ...goal, id: "measured", trackingType: "MEASURABLE", currentValue: "15.50", targetValue: "10.00", unit: "km",
+                progress: { percentage: "155.00", visualPercent: 100 } },
+            { ...goal, id: "milestone", trackingType: "MILESTONE", progress: { percentage: "50.00", visualPercent: 50 } },
+        ],
+    } };
+    const html = markup(GoalsHabitsOverviewPage);
+    for (const text of ["Open Goals", "Goals Completed", "Active Habits", "Today’s Progress", "1 / 4",
+        "Check in here and see your progress for the week", "15.50 / 10.00 km", "155.00% complete", "50.00% complete"]) {
+        assert.ok(html.includes(text), text);
+    }
+    assert.match(html, /<progress [^>]*value="100" max="100"/);
+    assert.equal((html.match(/<progress /g) ?? []).length, 2);
+    for (const path of ["/goals-habits/goals?view=ACTIVE", "/goals-habits/goals/goal-1", "/goals-habits/goals/measured", "/goals-habits/goals/milestone"]) {
+        assert.ok(html.includes('href="' + path + '"'));
+    }
 });
