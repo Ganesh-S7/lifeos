@@ -84,10 +84,11 @@ test("Goals retains URL filters and sorting across page links", () => {
 
 test("Outcome and empty milestone goals omit percentage progress", () => {
     const outcome = detail();
-    assert.match(outcome, /Mark completed/);
+    assert.match(outcome, /aria-label="Goal actions"/);
+    assert.match(outcome, /About this goal/);
     assert.doesNotMatch(outcome, /<progress/);
     const milestone = detail({ trackingType: "MILESTONE", status: "COMPLETED" });
-    assert.match(milestone, /Reopen goal/);
+    assert.match(milestone, /Completed/);
     assert.match(milestone, /Add a milestone to start tracking progress/);
     assert.doesNotMatch(milestone, /<progress/);
 });
@@ -96,7 +97,28 @@ test("Measurable progress keeps the calculated percentage and caps the visual me
     const html = detail({ trackingType: "MEASURABLE", currentValue: "12.5", targetValue: "10", unit: "km" });
     assert.match(html, /12\.5 km/);
     assert.match(html, /125\.00% complete/);
+    assert.match(html, /Above target/);
+    assert.match(html, /Edit progress/);
     assert.match(html, /<progress [^>]*aria-label="Goal progress"[^>]*value="100" max="100"/);
+});
+
+test("goal cards present purpose and exact values with tracking-specific progress", () => {
+    state.query = "";
+    state.resource = { owner: "owner", data: { hasMore: false, goals: [
+        { ...goal, description: "A meaningful launch", targetDate: "2028-02-29", progress: { percentage: null, visualPercent: null } },
+        { ...goal, id: "goal-2", title: "Training", trackingType: "MEASURABLE", currentValue: "9007199254740993.01",
+            targetValue: "9007199254740993.03", unit: "km", progress: { percentage: "99.99", visualPercent: 99.99 } },
+        { ...goal, id: "goal-3", title: "Plan a trip", trackingType: "MILESTONE", progress: { percentage: null, visualPercent: null } },
+    ] } };
+    const html = markup(GoalsPage);
+    assert.match(html, /aria-label="Goals"[^>]*lg:grid-cols-2/);
+    assert.match(html, /A meaningful launch/);
+    assert.match(html, /datetime="2028-02-29"/i);
+    assert.match(html, /9007199254740993\.01 km/);
+    assert.match(html, /0\.02 km remaining/);
+    assert.match(html, /Add a milestone to start tracking progress/);
+    assert.equal((html.match(/<progress /g) ?? []).length, 1);
+    assert.equal((html.match(/View details/g) ?? []).length, 3);
 });
 
 test("Milestone progress and accessible checklist actions reflect existing rows", () => {

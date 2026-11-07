@@ -21,11 +21,13 @@ export function GoalBadge({ status }: { status: GoalStatus }) {
     return <Badge variant={statusTones[status]}>{statusLabels[status]}</Badge>;
 }
 
-export function GoalProgress({ progress }: { progress: ReturnType<typeof goalProgress> }) {
+export function GoalProgress({ progress, prominent = false }: { progress: ReturnType<typeof goalProgress>; prominent?: boolean }) {
     if (progress.visualPercent === null) return null;
     return <div className="min-w-0 space-y-2">
         <p className="break-all text-sm font-medium">{progress.percentage}% complete</p>
-        <progress aria-label="Goal progress" className="block h-2 w-full accent-primary" value={progress.visualPercent} max={100} />
+        <progress aria-label="Goal progress" className={prominent
+            ? "block h-3 w-full appearance-none overflow-hidden rounded-full bg-surface-subtle accent-primary [&::-webkit-progress-bar]:bg-surface-hover [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary"
+            : "block h-2 w-full accent-primary"} value={progress.visualPercent} max={100} />
     </div>;
 }
 

@@ -8,7 +8,8 @@ import { goalPath, goalsApi, goalsPath } from "../api/goals";
 import { useGoalResource } from "../hooks/use-goals";
 import { goalListSchema } from "../schemas/foundation-schema";
 import type { GoalList } from "../server/goal-service";
-import { GoalBadge, GoalListItem, statusLabels } from "./goal-display";
+import { GoalBadge, statusLabels } from "./goal-display";
+import { GoalCard } from "./goal-card";
 import { GoalForm } from "./goal-form";
 
 const views = [{ value: "ACTIVE", label: "Active" }, { value: "HISTORY", label: "History" }, { value: "ALL", label: "All" }];
@@ -44,16 +45,23 @@ export function GoalsPage() {
     }
 
     return <div className="min-w-0 space-y-5">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-            <div><h1 className="text-2xl font-semibold tracking-tight">Goals</h1>
-                <p className="mt-1 text-sm text-text-secondary">Track the outcomes and milestones you’re working toward.</p></div>
+        <header className="flex flex-wrap items-start justify-between gap-3 py-1">
+            <div><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Goals</h1>
+                <p className="mt-1 text-sm text-text-secondary">Plan meaningful outcomes and keep track of your progress.</p></div>
             {resource.owner && <GoalForm key={resource.owner} onSaved={(goal) => router.push(goalPath(goal.id))} />}
         </header>
-        <div className="grid gap-3 sm:max-w-md sm:grid-cols-2">
-            <Select id={id + "-view"} label="View" value={query.view} options={views}
-                onChange={(value) => { if (value) router.push(url("view", value), { scroll: false }); }} />
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl bg-surface-subtle/50 p-2">
+            <nav aria-label="Goal views" className="flex flex-wrap gap-1">
+                {views.map(({ value, label }) => <Link key={value} href={url("view", value)} scroll={false}
+                    aria-current={query.view === value ? "page" : undefined}
+                    className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-text-secondary hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-surface-elevated aria-[current=page]:text-primary">
+                    {label}
+                </Link>)}
+            </nav>
+            <div className="w-full sm:w-52">
             <Select id={id + "-sort"} label="Sort by" value={query.sort} options={sorts}
                 onChange={(value) => { if (value) router.push(url("sort", value), { scroll: false }); }} />
+            </div>
         </div>
         {query.status && <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-text-secondary">Status filter</span><GoalBadge status={query.status} />
@@ -63,13 +71,11 @@ export function GoalsPage() {
         {!parsed.success ? <LoadError message="The goal filters in this URL are invalid." onRetry={() => router.replace(goalsPath)} />
             : resource.error ? <LoadError message={resource.error} onRetry={resource.reload} />
                 : !resource.data ? <GoalsLoading /> : <>
-                    <Card className="min-w-0">
-                        {resource.data.goals.length === 0 ? <p className="p-5 text-sm text-text-secondary">
-                            {query.status ? `No goals with status ${statusLabels[query.status]} in this view.` : empty[query.view]}</p>
-                            : <ul className="divide-y divide-border">
-                                {resource.data.goals.map((goal) => <GoalListItem key={goal.id} goal={goal} />)}
-                            </ul>}
-                    </Card>
+                    {resource.data.goals.length === 0 ? <Card className="p-5 text-sm text-text-secondary">
+                        {query.status ? `No goals with status ${statusLabels[query.status]} in this view.` : empty[query.view]}</Card>
+                        : <ul aria-label="Goals" className="grid gap-3 lg:grid-cols-2 lg:gap-4">
+                            {resource.data.goals.map((goal) => <GoalCard key={goal.id} goal={goal} />)}
+                        </ul>}
                     {(query.offset > 0 || resource.data.hasMore) && <nav aria-label="Goal pages" className="flex flex-wrap justify-between gap-2">
                         {query.offset > 0 && <Link href={url("offset", String(Math.max(0, query.offset - pageSize)))} className="inline-flex min-h-11 items-center px-2 text-primary underline">Previous page</Link>}
                         {resource.data.hasMore && query.offset + pageSize <= 999999 && <Link href={url("offset", String(query.offset + pageSize))} className="ml-auto inline-flex min-h-11 items-center px-2 text-primary underline">Next page</Link>}
