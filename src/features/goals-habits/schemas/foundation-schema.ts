@@ -68,7 +68,10 @@ export const habitListSchema = habitDateQuerySchema.extend({
 });
 export const completionCorrectionSchema = z.strictObject({ timeZone: timeZoneSchema, confirmBackdate: z.boolean().default(false) });
 export const calendarQuerySchema = z.strictObject({ month: z.string().regex(/^\d{4}-\d{2}$/).refine((month) => isCalendarDate(`${month}-01`)), timeZone: timeZoneSchema });
-export const overviewQuerySchema = z.strictObject({ days: z.enum(["7", "30", "60"]).default("30").transform(Number), timeZone: timeZoneSchema });
+export const overviewQuerySchema = z.strictObject({
+    days: z.enum(["7", "30", "60"]).default("30").transform((value) => value === "7" ? 7 : value === "60" ? 60 : 30),
+    timeZone: timeZoneSchema,
+});
 export const goalListSchema = z.strictObject({ view: z.enum(["ACTIVE", "HISTORY", "ALL"]).default("ACTIVE"), status: goalStatusSchema.optional(),
     sort: z.enum(["updated-desc", "target-asc", "created-desc", "title-asc"]).default("updated-desc"),
     limit: z.string().regex(/^(?:[1-9]\d?|100)$/).default("20").transform(Number), offset: z.string().regex(/^(?:0|[1-9]\d{0,5})$/).default("0").transform(Number) });

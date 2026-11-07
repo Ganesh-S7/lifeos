@@ -77,6 +77,7 @@ registerHooks({
     },
 });
 const { Breadcrumbs } = await import("../src/components/layout/breadcrumbs.tsx");
+const { GoalsHabitsNavigation } = await import("../src/features/goals-habits/components/goals-habits-navigation.tsx");
 const { Sidebar } = await import("../src/components/layout/sidebar.tsx");
 const { AppShell } = await import("../src/components/layout/app-shell.tsx");
 const { ExpensesHeader } = await import("../src/features/finance/components/expenses/expenses-header.tsx");
@@ -98,6 +99,11 @@ test("breadcrumbs resolve implemented routes with meaningful labels and no dupli
         ["/career/applications", [["Career", "/career"], ["Applications", "/career/applications"]]],
         ["/career/follow-ups", [["Career", "/career"], ["Follow-ups", "/career/follow-ups"]]],
         ["/career/applications/example", [["Career", "/career"], ["Application details", "/career/applications/example"]]],
+        ["/goals-habits", [["Goals & Habits", "/goals-habits"]]],
+        ["/goals-habits/goals", [["Goals & Habits", "/goals-habits"], ["Goals", "/goals-habits/goals"]]],
+        ["/goals-habits/habits", [["Goals & Habits", "/goals-habits"], ["Habits", "/goals-habits/habits"]]],
+        ["/goals-habits/goals/example", [["Goals & Habits", "/goals-habits"], ["Goals", "/goals-habits/goals"], ["Goal details", "/goals-habits/goals/example"]]],
+        ["/goals-habits/habits/example", [["Goals & Habits", "/goals-habits"], ["Habits", "/goals-habits/habits"], ["Habit details", "/goals-habits/habits/example"]]],
     ]) {
         const items = resolveBreadcrumbs(path);
         assert.deepEqual(items.map(({ label, href }) => [label, href]), expected);
@@ -132,7 +138,7 @@ test("rendered breadcrumbs link only parents and mark the current page as non-cl
 });
 
 test("sidebar exposes only implemented pages and retains definitions for future destinations", () => {
-    assert.deepEqual(sidebarNavigation.map((item) => item.href), ["/dashboard", "/finance", "/health", "/career"]);
+    assert.deepEqual(sidebarNavigation.map((item) => item.href), ["/dashboard", "/finance", "/health", "/career", "/goals-habits"]);
     for (const route of navigationRoutes.filter((item) => item.implemented)) {
         assert.ok(existsSync(new URL(`app/(dashboard)${route.href}/page.tsx`, root)), route.href);
     }
@@ -142,13 +148,29 @@ test("sidebar exposes only implemented pages and retains definitions for future 
     }
     state.pathname = "/finance/expenses";
     const html = render(Sidebar, { open: false, onClose() {} });
-    for (const href of ["/dashboard", "/finance", "/health", "/career"]) {
+    for (const href of ["/dashboard", "/finance", "/health", "/career", "/goals-habits"]) {
         assert.ok(html.includes(`href="${href}"`));
     }
     assert.match(html, /href="\/finance"[^>]*aria-current="page"/);
-    assert.doesNotMatch(html, /href="\/(goals|habits|settings|career\/(pipeline|interviews|follow-ups))"/);
+    assert.doesNotMatch(html, /href="\/(goals|habits|settings|career\/(pipeline|interviews|follow-ups)|goals-habits\/(goals|habits))"/);
     assert.equal(isNavigationActive("/finance-other", "/finance"), false);
     assert.equal(isNavigationActive("/health/", "/health"), true);
+});
+
+test("Goals & Habits section navigation marks the matching list or detail route", () => {
+    for (const [path, href] of [
+        ["/goals-habits", "/goals-habits"],
+        ["/goals-habits/goals", "/goals-habits/goals"],
+        ["/goals-habits/goals/example", "/goals-habits/goals"],
+        ["/goals-habits/habits", "/goals-habits/habits"],
+        ["/goals-habits/habits/example", "/goals-habits/habits"],
+    ]) {
+        state.pathname = path;
+        const html = render(GoalsHabitsNavigation);
+        assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+        assert.ok(html.includes(`href="${href}" aria-current="page"`));
+        assert.equal(isNavigationActive(path, "/goals-habits"), true);
+    }
 });
 
 test("shared shell removes inactive search, notifications and workspace dropdown but retains account controls", () => {

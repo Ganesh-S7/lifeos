@@ -23,7 +23,7 @@ const missing = () => new GoalError("NOT_FOUND", "Goal or milestone not found.",
 const conflict = () => new GoalError("CONCURRENT_MODIFICATION", "This goal changed. Refresh it before trying again.", 409);
 const milestoneOrder = [{ position: "asc" }, { id: "asc" }] satisfies Prisma.GoalMilestoneOrderByWithRelationInput[];
 const include = { milestones: { orderBy: milestoneOrder } } satisfies Prisma.GoalInclude;
-const active: GoalStatus[] = ["NOT_STARTED", "IN_PROGRESS", "PAUSED"];
+export const openGoalStatuses: GoalStatus[] = ["NOT_STARTED", "IN_PROGRESS", "PAUSED"];
 const closed: GoalStatus[] = ["COMPLETED", "CANCELLED"];
 
 function detailDto(row: Prisma.GoalGetPayload<{ include: typeof include }>) {
@@ -47,7 +47,7 @@ const sorts = {
 } satisfies Record<string, Prisma.GoalOrderByWithRelationInput[]>;
 
 export async function listGoals(client: Pick<PrismaClient, "goal" | "goalMilestone">, userId: string, query: z.output<typeof goalListSchema>) {
-    const statuses = query.view === "ACTIVE" ? active : closed;
+    const statuses = query.view === "ACTIVE" ? openGoalStatuses : closed;
     const rows = await client.goal.findMany({
         where: { userId, AND: [
             ...(query.view === "ALL" ? [] : [{ status: { in: statuses } }]),
@@ -128,7 +128,7 @@ export async function updateGoal(client: GoalWriter, userId: string, id: string,
 
 export function changeGoalStatus(client: GoalWriter, userId: string, id: string, version: number, status: GoalStatus) {
     return writeGoal(client, userId, id, version, async (tx, current) => {
-        if (closed.includes(current.status) && active.includes(status) && status !== "IN_PROGRESS") {
+        if (closed.includes(current.status) && openGoalStatuses.includes(status) && status !== "IN_PROGRESS") {
             throw new GoalError("INVALID_REOPEN_STATUS", "Reopening a goal sets it to In Progress.", 400);
         }
         await tx.goal.update({ where: { id, userId }, data: { status } });

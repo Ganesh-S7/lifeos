@@ -32,6 +32,9 @@ export const navigationRoutes: readonly NavigationRoute[] = [
     { label: "Pipeline", href: "/career/pipeline", implemented: true, section: null, parentHref: "/career" },
     { label: "Interviews", href: "/career/interviews", implemented: true, section: null, parentHref: "/career" },
     { label: "Follow-ups", href: "/career/follow-ups", implemented: true, section: null, parentHref: "/career" },
+    { label: "Goals & Habits", href: "/goals-habits", implemented: true, section: "workspace" },
+    { label: "Goals", href: "/goals-habits/goals", implemented: true, section: null, parentHref: "/goals-habits" },
+    { label: "Habits", href: "/goals-habits/habits", implemented: true, section: null, parentHref: "/goals-habits" },
     { label: "Settings", href: "/settings", implemented: false, section: "manage" },
 ];
 
@@ -57,6 +60,11 @@ export function resolveBreadcrumbs(pathname: string): NavigationRoute[] {
         const career = sidebarNavigation.find((route) => route.href === "/career");
         if (career && /^\/career\/applications\/[^/]+$/.test(path)) {
             return [career, { label: "Application details", href: path, implemented: true, section: null }];
+        }
+        const detail = /^\/goals-habits\/(goals|habits)\/[^/]+$/.exec(path);
+        if (detail) {
+            const parents = resolveBreadcrumbs("/goals-habits/" + detail[1]);
+            return [...parents, { label: detail[1] === "goals" ? "Goal details" : "Habit details", href: path, implemented: true, section: null }];
         }
         return [];
     }

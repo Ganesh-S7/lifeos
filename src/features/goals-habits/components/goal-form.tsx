@@ -10,7 +10,7 @@ import { goalCreateSchema, goalUpdateSchema } from "../schemas/foundation-schema
 import type { GoalDetail } from "../server/goal-service";
 import { categoryOptions, trackingLabels } from "./goal-display";
 
-type FormProps = { goal?: GoalDetail; disabled?: boolean; onSaved: (goal: GoalDetail) => void; onConflict?: () => void };
+type FormProps = { goal?: GoalDetail; disabled?: boolean; triggerLabel?: string; onSaved: (goal: GoalDetail) => void; onConflict?: () => void };
 const trackingOptions = (Object.keys(trackingLabels) as GoalTrackingType[]).map((value) => ({ value, label: trackingLabels[value] }));
 
 export function GoalForm(props: FormProps) {
@@ -23,7 +23,7 @@ export function GoalForm(props: FormProps) {
     }}>
         <DialogTrigger asChild>
             <Button className="min-h-11" disabled={props.disabled} variant={props.goal ? "secondary" : "primary"}>
-                {props.goal ? "Edit goal" : "Create goal"}
+                {props.triggerLabel ?? (props.goal ? "Edit goal" : "Create goal")}
             </Button>
         </DialogTrigger>
         {open && <GoalFields {...props} mutation={mutation} close={() => setOpen(false)} />}

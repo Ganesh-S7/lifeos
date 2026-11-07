@@ -10,6 +10,7 @@ import {
     CircleDollarSign,
     HeartPulse,
     LayoutDashboard,
+    Target,
     X,
 } from "lucide-react";
 import { isNavigationActive, sidebarNavigation } from "@/lib/navigation";
@@ -22,6 +23,7 @@ const navigationIcons = {
     "/finance": CircleDollarSign,
     "/health": HeartPulse,
     "/career": BriefcaseBusiness,
+    "/goals-habits": Target,
 };
 
 interface SidebarProps {

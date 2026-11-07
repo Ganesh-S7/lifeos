@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BriefcaseBusiness, CircleDollarSign, HeartPulse, LayoutDashboard } from "lucide-react";
+import { BriefcaseBusiness, CircleDollarSign, HeartPulse, LayoutDashboard, Target } from "lucide-react";
 import { isNavigationActive, sidebarNavigation } from "@/lib/navigation";
 import { cn } from "@/lib/utils/cn";
 
@@ -11,6 +11,7 @@ const icons = {
   "/finance": CircleDollarSign,
   "/health": HeartPulse,
   "/career": BriefcaseBusiness,
+  "/goals-habits": Target,
 };
 
 export function BottomNavigation() {
@@ -38,7 +39,7 @@ export function BottomNavigation() {
               )}
             >
               <Icon className="size-5" aria-hidden="true" />
-              {item.label}
+              {item.href === "/goals-habits" ? <span className="text-center leading-tight">{item.label}</span> : item.label}
             </Link>
           );
         })}

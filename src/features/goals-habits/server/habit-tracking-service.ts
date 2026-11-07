@@ -87,31 +87,53 @@ export function setHabitCompletion(client: Writer, userId: string, id: string, d
     });
 }
 
-export async function readTodayHabits(client: Pick<PrismaClient, "habit">, userId: string, today: string) {
+export async function readTodayHabits(client: Pick<PrismaClient, "habit">, userId: string, today: string, previewLimit?: number) {
     const active = { ...effectiveOn(calendarStorageDate(today)), lifecycleState: "ACTIVE" } satisfies Prisma.HabitPeriodWhereInput;
-    const rows = await client.habit.findMany({
+    const week = completionWeek(today);
+    const readPage = (cursor?: string) => client.habit.findMany({
         where: { userId, periods: { some: active } },
         select: {
             id: true, name: true,
             periods: { where: active },
-            completions: { where: { completedOn: completionWeek(today) }, select: { completedOn: true } },
+            completions: { where: { completedOn: week }, select: { completedOn: true } },
         },
         orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: previewLimit === undefined ? undefined : 100,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
-    const habits = rows.flatMap((row) => {
+    function summarize(row: Awaited<ReturnType<typeof readPage>>[number]) {
         const periods = row.periods.map(habitPeriodDto);
         const period = resolveHabitPeriod(periods, today);
-        if (!period) return [];
+        if (!period) return null;
         const dates = completedDates(row.completions);
         const completed = dates.includes(today);
-        if (!completed && !frequencyEligible(period, today)) return [];
+        if (!completed && !frequencyEligible(period, today)) return null;
         const weekly = period.frequencyType === "WEEKLY_TARGET" ? weeklyTargetProgress(dates, today, period.weeklyTarget!) : null;
-        return [{
+        return {
             id: row.id, name: row.name, completed, weekly,
             pending: !completed && eligibleForToday(periods, dates, today, period.effectiveFrom),
-        }];
-    });
-    return { today, pendingCount: habits.filter((habit) => habit.pending).length, habits };
+        };
+    }
+    const habits: NonNullable<ReturnType<typeof summarize>>[] = [];
+    let activeCount = 0;
+    let scheduledCount = 0;
+    let completedCount = 0;
+    let pendingCount = 0;
+    let cursor: string | undefined;
+    do {
+        const rows = await readPage(cursor);
+        activeCount += rows.length;
+        for (const row of rows) {
+            const habit = summarize(row);
+            if (!habit) continue;
+            scheduledCount++;
+            completedCount += Number(habit.completed);
+            pendingCount += Number(habit.pending);
+            if (previewLimit === undefined || habits.length < previewLimit) habits.push(habit);
+        }
+        cursor = previewLimit !== undefined && rows.length === 100 ? rows.at(-1)?.id : undefined;
+    } while (cursor);
+    return { today, activeCount, scheduledCount, completedCount, pendingCount, habits };
 }
 
 export type HabitCalendarData = Awaited<ReturnType<typeof readHabitCalendar>>;

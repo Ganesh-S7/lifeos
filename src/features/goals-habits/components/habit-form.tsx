@@ -11,7 +11,7 @@ import { categoryOptions } from "./goal-display";
 import { frequencyLabels, PendingTarget, weekdays } from "./habit-display";
 import { HabitGoalPicker } from "./habit-goal-picker";
 
-type FormProps = { habit?: HabitDetail; disabled?: boolean; onSaved: (habit: HabitDetail) => void; onConflict?: () => void };
+type FormProps = { habit?: HabitDetail; disabled?: boolean; triggerLabel?: string; onSaved: (habit: HabitDetail) => void; onConflict?: () => void };
 const frequencyOptions = (Object.keys(frequencyLabels) as HabitFrequencyType[]).map((value) => ({ value, label: frequencyLabels[value] }));
 
 export function HabitForm(props: FormProps) {
@@ -25,7 +25,7 @@ export function HabitForm(props: FormProps) {
     }}>
         <DialogTrigger asChild>
             <Button className="min-h-11" disabled={props.disabled} variant={props.habit ? "secondary" : "primary"}>
-                {props.habit ? "Edit habit" : "Create habit"}
+                {props.triggerLabel ?? (props.habit ? "Edit habit" : "Create habit")}
             </Button>
         </DialogTrigger>
         {open && <HabitFields {...props} mutation={mutation} close={() => setOpen(false)} />}

@@ -12,11 +12,13 @@ const ref = 'globalThis[Symbol.for("lifeos.goals-ui-tests")]';
 const state = globalThis[key] = { query: "", resource: {} };
 const stubs = {
     "next/link": `import { createElement } from "${import.meta.resolve("react")}";
-        export default function Link(props) { return createElement("a", props); }`,
+        export default function Link({ scroll, ...props }) { return createElement("a", props); }`,
     "next/navigation": `export const useRouter = () => ({ push() {}, replace() {} });
         export const useSearchParams = () => new URLSearchParams(${ref}.query);`,
     "../hooks/use-goals": `export const useGoalResource = () => ${ref}.resource;
         export const useGoalMutation = () => ({ pending: false, error: "", busy: () => false });`,
+    "../hooks/use-resource": `export const useGoalsHabitsResource = () => ${ref}.resource;
+        export const useGoalsHabitsMutation = () => ({ pending: false, error: "", busy: () => false });`,
 };
 
 registerHooks({
@@ -45,6 +47,7 @@ registerHooks({
 
 const { GoalsPage } = await import("../src/features/goals-habits/components/goals-page.tsx");
 const { GoalDetailPage } = await import("../src/features/goals-habits/components/goal-detail-page.tsx");
+const { GoalsHabitsOverviewPage } = await import("../src/features/goals-habits/components/overview-page.tsx");
 const markup = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 const goal = {
     id: "goal-1", title: "Launch the project", trackingType: "OUTCOME", status: "IN_PROGRESS",
@@ -106,4 +109,43 @@ test("Milestone progress and accessible checklist actions reflect existing rows"
     assert.match(html, /aria-label="Move Outline down"/);
     assert.match(html, /aria-label="Edit Review"/);
     assert.match(html, /aria-label="Delete Review"/);
+});
+
+test("exact Goal status filter is visible and clears without losing the view or sort", () => {
+    state.query = "view=ALL&status=COMPLETED&sort=title-asc&offset=20";
+    state.resource = { data: { goals: [], hasMore: false } };
+    const html = markup(GoalsPage);
+    assert.match(html, /No goals with status Completed in this view/);
+    assert.match(html, /href="\/goals-habits\/goals\?view=ALL&amp;sort=title-asc"[^>]*>Clear status filter/);
+});
+
+test("overview shows loading and errors without misleading totals", () => {
+    state.query = "";
+    state.resource = {};
+    const loading = markup(GoalsHabitsOverviewPage);
+    assert.match(loading, /Loading Goals &amp; Habits overview/);
+    assert.doesNotMatch(loading, /Open Goals/);
+    state.resource = { error: "Overview unavailable" };
+    assert.match(markup(GoalsHabitsOverviewPage), /Overview unavailable/);
+});
+
+test("empty Overview shows all five status links and a meaningful Today denominator", () => {
+    state.query = "days=7";
+    state.resource = { owner: "owner", data: {
+        days: 7, openGoalCount: 0, completedGoalCount: 0, activeHabitCount: 0, goalCount: 0, habitCount: 0,
+        todayProgress: { completed: 0, eligible: 0 },
+        todayHabits: { today: "2026-11-07", pendingCount: 0, scheduledCount: 0, habits: [] },
+        statusCounts: { NOT_STARTED: 0, IN_PROGRESS: 0, PAUSED: 0, COMPLETED: 0, CANCELLED: 0 },
+        activity: Array.from({ length: 7 }, (_, index) => ({ date: "2026-11-0" + (index + 1), count: 0 })),
+        activeGoals: [],
+    } };
+    const html = markup(GoalsHabitsOverviewPage);
+    for (const status of ["NOT_STARTED", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"]) {
+        assert.ok(html.includes('href="/goals-habits/goals?view=ALL&amp;status=' + status + '"'));
+    }
+    for (const text of ["No eligible habits today", "No habit completions in this range", "No goals yet", "No habits yet", "Add Goal", "Add Habit"]) {
+        assert.ok(html.includes(text));
+    }
+    assert.match(html, /Daily completion counts for the last 7 days/);
+    assert.match(html, /View all active goals/);
 });
