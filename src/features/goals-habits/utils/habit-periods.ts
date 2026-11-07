@@ -52,6 +52,16 @@ export function weekdaysFromMask(mask: number): number[] {
 
 export type HabitChange = { action: "SCHEDULE"; schedule: HabitSchedule } | { action: "PAUSE" | "RESUME" | "ARCHIVE" | "RESTORE" };
 
+export class HabitTimelineConflict extends Error {}
+export class InvalidHabitLifecycle extends Error {}
+
+export function isPendingWeeklyTarget(current: PeriodSnapshot, next: PeriodSnapshot, today: string) {
+    return next.effectiveFrom === nextMonday(today) && current.effectiveTo === next.effectiveFrom &&
+        next.effectiveTo === null && current.frequencyType === "WEEKLY_TARGET" && next.frequencyType === "WEEKLY_TARGET" &&
+        current.weeklyTarget !== next.weeklyTarget && current.lifecycleState === next.lifecycleState &&
+        current.restoreState === next.restoreState;
+}
+
 /**
  * Pure write plan, not a CRUD service. The caller MUST read periods and apply all
  * closures/creates with a matching owner+version CAS in one Serializable transaction.
@@ -62,12 +72,11 @@ export function planHabitChange(state: { habitId: string; version: number; perio
     requireCalendarDate(today); versionSchema.parse(expectedVersion);
     if (state.version !== expectedVersion) throw new Error("Concurrent habit modification.");
     const current = resolveHabitPeriod(state.periods, today);
-    if (!current) throw new Error("No applicable current habit period.");
+    if (!current) throw new HabitTimelineConflict("This habit has no effective schedule on the current date in your timezone.");
     const monday = nextMonday(today);
     const futures = state.periods.filter((period) => !isZeroLength(period) && period.effectiveFrom > today);
-    if (futures.length > 1 || futures.some((period) => period.effectiveFrom !== monday || period.effectiveTo !== null ||
-        period.frequencyType !== "WEEKLY_TARGET" || current.frequencyType !== "WEEKLY_TARGET")) {
-        throw new Error("Only the next Monday weekly-target configuration can be pending.");
+    if (futures.length > 1 || futures.some((period) => !isPendingWeeklyTarget(current, period, today))) {
+        throw new HabitTimelineConflict("A later change is already effective in another calendar date. Check your timezone before editing the schedule.");
     }
     const pending = futures[0];
     const plan: HabitPeriodPlan = { habitId: state.habitId, expectedVersion, close: [], create: [] };
@@ -101,10 +110,10 @@ export function planHabitChange(state: { habitId: string; version: number; perio
     } else {
         switch (change.action) {
             case "PAUSE":
-                if (next.lifecycleState === "ARCHIVED") throw new Error("Restore an archived habit before pausing it.");
+                if (next.lifecycleState === "ARCHIVED") throw new InvalidHabitLifecycle("Restore an archived habit before pausing it.");
                 next.lifecycleState = "PAUSED"; break;
             case "RESUME":
-                if (next.lifecycleState === "ARCHIVED") throw new Error("Restore an archived habit before resuming it.");
+                if (next.lifecycleState === "ARCHIVED") throw new InvalidHabitLifecycle("Restore an archived habit before resuming it.");
                 next.lifecycleState = "ACTIVE"; break;
             case "ARCHIVE":
                 if (next.lifecycleState === "ARCHIVED") return plan;

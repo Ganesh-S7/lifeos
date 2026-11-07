@@ -56,9 +56,16 @@ export const habitConfigurationSchema = z.strictObject({
 });
 const habitFields = { name: label, description, category: categorySchema.nullish(), goalId: label.nullish() };
 export const habitCreateSchema = z.strictObject({ ...habitFields, schedule: habitScheduleSchema });
-export const habitUpdateSchema = z.strictObject({ name: label.optional(), description, category: categorySchema.nullish(), goalId: label.nullish(), expectedVersion: versionSchema });
 export const habitScheduleChangeSchema = z.strictObject({ schedule: habitScheduleSchema, expectedVersion: versionSchema });
+export const habitUpdateSchema = z.strictObject({ name: label.optional(), description, category: categorySchema.nullish(),
+    goalId: label.nullish(), ...habitScheduleChangeSchema.partial({ schedule: true }).shape });
 export const habitLifecycleChangeSchema = z.strictObject({ action: z.enum(["PAUSE", "RESUME", "ARCHIVE", "RESTORE"]), expectedVersion: versionSchema });
+export const habitDateQuerySchema = z.strictObject({ timeZone: timeZoneSchema.default("UTC") });
+export const habitListSchema = habitDateQuerySchema.extend({
+    view: z.enum(["ACTIVE", "PAUSED", "ARCHIVED", "ALL"]).default("ACTIVE"),
+    limit: z.string().regex(/^(?:[1-9]\d?|100)$/).default("20").transform(Number),
+    offset: z.string().regex(/^(?:0|[1-9]\d{0,5})$/).default("0").transform(Number),
+});
 export const completionCorrectionSchema = z.strictObject({ timeZone: timeZoneSchema, confirmBackdate: z.boolean().default(false) });
 export const calendarQuerySchema = z.strictObject({ month: z.string().regex(/^\d{4}-\d{2}$/).refine((month) => isCalendarDate(`${month}-01`)), timeZone: timeZoneSchema });
 export const overviewQuerySchema = z.strictObject({ days: z.enum(["7", "30", "60"]).default("30").transform(Number), timeZone: timeZoneSchema });
