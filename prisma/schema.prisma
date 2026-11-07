@@ -39,6 +39,8 @@ model User {
   healthLogs    HealthLog[]
   healthTargets HealthTargets?
   careerApplications CareerApplication[]
+  goals              Goal[]
+  habits             Habit[]
 
   @@unique([email])
   @@map("user")
@@ -403,4 +405,144 @@ model CareerApplicationStatusHistory {
 
   @@index([applicationId, changedAt, id])
   @@map("career_application_status_history")
+}
+
+// ============================================
+// GOALS & HABITS
+// ============================================
+
+enum GoalTrackingType {
+  OUTCOME
+  MEASURABLE
+  MILESTONE
+}
+
+enum GoalStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum GoalsHabitsCategory {
+  CAREER
+  FINANCE
+  HEALTH
+  HOME
+  LEARNING
+  PERSONAL
+  OTHER
+}
+
+enum HabitLifecycleState {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum HabitFrequencyType {
+  DAILY
+  SELECTED_DAYS
+  WEEKLY_TARGET
+}
+
+enum HabitRestoreState {
+  ACTIVE
+  PAUSED
+}
+
+model Goal {
+  id           String               @id @default(cuid())
+  userId       String
+  title        String
+  trackingType GoalTrackingType
+  category     GoalsHabitsCategory?
+  description  String?              @db.Text
+  targetDate   DateTime?            @db.Date
+  status       GoalStatus           @default(NOT_STARTED)
+  currentValue Decimal?             @db.Decimal(18, 2)
+  targetValue  Decimal?             @db.Decimal(18, 2)
+  unit         String?
+  version      Int                  @default(0)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  milestones GoalMilestone[]
+  habits     Habit[]
+
+  @@index([userId, status, updatedAt, id])
+  @@index([userId, targetDate, id])
+  @@index([userId, createdAt, id])
+  @@map("goals")
+}
+
+model GoalMilestone {
+  id          String   @id @default(cuid())
+  goalId      String
+  title       String
+  isCompleted Boolean  @default(false)
+  position    Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, position, id])
+  @@map("goal_milestones")
+}
+
+model Habit {
+  id          String               @id @default(cuid())
+  userId      String
+  goalId      String?
+  name        String
+  description String?              @db.Text
+  category    GoalsHabitsCategory?
+  version     Int                  @default(0)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal        Goal?             @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  periods     HabitPeriod[]
+  completions HabitCompletion[]
+
+  @@index([userId, updatedAt, id])
+  @@index([goalId])
+  @@map("habits")
+}
+
+model HabitPeriod {
+  id               String              @id @default(cuid())
+  habitId          String
+  effectiveFrom    DateTime            @db.Date
+  effectiveTo      DateTime?           @db.Date
+  lifecycleState   HabitLifecycleState
+  frequencyType    HabitFrequencyType
+  // ISO weekday bit mask: Monday=1, Tuesday=2, ... Sunday=64. DTOs use ISO day arrays.
+  selectedWeekdays  Int                 @default(0)
+  weeklyTarget     Int?
+  restoreState     HabitRestoreState?
+  createdAt        DateTime            @default(now())
+
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  // Same-date zero-length snapshots are intentionally not unique by effectiveFrom.
+  @@index([habitId, effectiveFrom, effectiveTo])
+  @@index([lifecycleState, effectiveFrom, effectiveTo, habitId])
+  @@map("habit_periods")
+}
+
+model HabitCompletion {
+  id          String   @id @default(cuid())
+  habitId     String
+  completedOn DateTime @db.Date
+  createdAt   DateTime @default(now())
+
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@unique([habitId, completedOn])
+  @@map("habit_completions")
 }
