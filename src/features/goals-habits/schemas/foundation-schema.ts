@@ -21,7 +21,8 @@ export const goalCreateSchema = z.discriminatedUnion("trackingType", [
     z.strictObject({ ...goalFields, trackingType: z.literal("OUTCOME"), status: goalStatusSchema.default("NOT_STARTED") }),
     z.strictObject({ ...goalFields, trackingType: z.literal("MEASURABLE"), status: goalStatusSchema.default("NOT_STARTED"),
         currentValue: measurableDecimalSchema.default("0"), targetValue: positiveDecimalSchema, unit: label }),
-    z.strictObject({ ...goalFields, trackingType: z.literal("MILESTONE"), status: goalStatusSchema.default("NOT_STARTED") }),
+    z.strictObject({ ...goalFields, trackingType: z.literal("MILESTONE"), status: goalStatusSchema.default("NOT_STARTED"),
+        milestones: z.array(label).max(1000).optional() }),
 ]);
 // trackingType is deliberately absent and rejected, including no-op type edits.
 export const goalUpdateSchema = z.strictObject({
@@ -29,11 +30,9 @@ export const goalUpdateSchema = z.strictObject({
     currentValue: measurableDecimalSchema.optional(), targetValue: positiveDecimalSchema.optional(), unit: label.optional(), expectedVersion: versionSchema,
 });
 export function validateGoalUpdate(trackingType: z.infer<typeof goalTrackingTypeSchema>, body: unknown) {
-    const input = goalUpdateSchema.parse(body);
-    if (trackingType !== "MEASURABLE" && [input.currentValue, input.targetValue, input.unit].some((value) => value !== undefined)) {
-        throw new Error("Only measurable goals accept numeric progress and units.");
-    }
-    return input;
+    return goalUpdateSchema.refine((input) => trackingType === "MEASURABLE" ||
+        [input.currentValue, input.targetValue, input.unit].every((value) => value === undefined),
+    "Only measurable goals accept numeric progress and units.").parse(body);
 }
 export const goalStatusChangeSchema = z.strictObject({ status: goalStatusSchema, expectedVersion: versionSchema });
 export const confirmedDeleteSchema = z.strictObject({ confirmDelete: z.literal(true), expectedVersion: versionSchema });
