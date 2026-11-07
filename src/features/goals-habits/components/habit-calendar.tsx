@@ -2,13 +2,14 @@
 
 import { useId, useRef, useState } from "react";
 import { Archive, Check, ChevronLeft, ChevronRight, Pause } from "lucide-react";
-import { Button, Card, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, LoadError } from "@/components/ui";
+import { Button, Card, LoadError } from "@/components/ui";
 import { formatDateDisplay } from "@/lib/utils/date";
 import { habitApi, habitApiQuery, habitViewerTimeZone, writeHabitCompletion } from "../api/habits";
 import { useGoalsHabitsMutation, useGoalsHabitsResource } from "../hooks/use-resource";
 import type { HabitCalendarData } from "../server/habit-tracking-service";
 import { calendarStorageDate, isoWeekday, viewerCalendarDate } from "../utils/calendar";
 import { habitMonthBounds, shiftHabitMonth, type HabitCalendarDay } from "../utils/habit-tracking";
+import { CompletionConfirmation } from "./completion-confirmation";
 import { HabitsLoading, weekdays } from "./habit-display";
 
 const labels: Record<HabitCalendarDay["state"], string> = {
@@ -122,24 +123,14 @@ export function HabitCalendar({ habit, version, refreshing, onChanged }: {
         </>}
         {feedback && <p role="status" className="text-sm text-text-secondary">{feedback}</p>}
         {!confirmation && mutation.error && <p role="alert" className="text-sm text-danger">{mutation.error}</p>}
-        <Dialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open && !mutation.busy()) setConfirmation(null); }}>
-            {confirmation && <DialogContent onCloseAutoFocus={(event) => {
+        <CompletionConfirmation selection={confirmation && { date: confirmation.date, name: habit.name, undo: confirmation.action === "UNDO" }}
+            pending={mutation.pending} locked={locked} error={mutation.error}
+            onDismiss={() => { if (!mutation.busy()) setConfirmation(null); }}
+            onConfirm={() => { if (confirmation) correct(confirmation, true); }}
+            onCloseAutoFocus={(event) => {
                 event.preventDefault();
                 if (opener.current?.isConnected && !opener.current.disabled) opener.current.focus();
                 else heading.current?.focus();
-            }}>
-                <DialogHeader>
-                    <DialogTitle>{confirmation.action === "UNDO" ? "Undo past completion?" : "Record past completion?"}</DialogTitle>
-                    <DialogDescription className="wrap-anywhere">{habit.name} · {formatDateDisplay(confirmation.date)}</DialogDescription>
-                </DialogHeader>
-                {mutation.error && <p role="alert" className="mt-3 text-sm text-danger">{mutation.error}</p>}
-                <DialogFooter>
-                    <Button variant="secondary" className="min-h-11" disabled={mutation.pending} onClick={() => setConfirmation(null)}>Cancel</Button>
-                    <Button className="min-h-11" disabled={locked} onClick={() => correct(confirmation, true)}>
-                        {mutation.pending ? "Saving…" : confirmation.action === "UNDO" ? "Confirm undo" : "Confirm completion"}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>}
-        </Dialog>
+            }} />
     </Card>;
 }

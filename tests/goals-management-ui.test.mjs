@@ -17,7 +17,7 @@ const stubs = {
         export const useSearchParams = () => new URLSearchParams(${ref}.query);`,
     "../hooks/use-goals": `export const useGoalResource = () => ${ref}.resource;
         export const useGoalMutation = () => ({ pending: false, error: "", busy: () => false });`,
-    "../hooks/use-resource": `export const useGoalsHabitsResource = () => ${ref}.resource;
+    "../hooks/use-resource": `export const useGoalsHabitsResource = (_, path) => path.includes("/week?") ? ${ref}.week ?? {} : ${ref}.resource;
         export const useGoalsHabitsMutation = () => ({ pending: false, error: "", busy: () => false });`,
 };
 
@@ -131,6 +131,9 @@ test("overview shows loading and errors without misleading totals", () => {
 
 test("empty Overview shows all five status links and a meaningful Today denominator", () => {
     state.query = "days=7";
+    state.week = { data: { today: "2026-11-07", nextOffset: null, habits: [], dates: [
+        "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08",
+    ] } };
     state.resource = { owner: "owner", data: {
         days: 7, openGoalCount: 0, completedGoalCount: 0, activeHabitCount: 0, goalCount: 0, habitCount: 0,
         todayProgress: { completed: 0, eligible: 0 },
@@ -143,7 +146,7 @@ test("empty Overview shows all five status links and a meaningful Today denomina
     for (const status of ["NOT_STARTED", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"]) {
         assert.ok(html.includes('href="/goals-habits/goals?view=ALL&amp;status=' + status + '"'));
     }
-    for (const text of ["No eligible habits today", "No habit completions in this range", "No goals yet", "No habits yet", "Add Goal", "Add Habit"]) {
+    for (const text of ["No eligible habits today", "No habit completions in this range", "No goals yet", "No active habits to track this week", "Weekly Habit Tracker", "Add Goal", "Add Habit"]) {
         assert.ok(html.includes(text));
     }
     assert.match(html, /Daily completion counts for the last 7 days/);

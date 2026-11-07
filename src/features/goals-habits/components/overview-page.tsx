@@ -13,7 +13,7 @@ import { GoalListItem } from "./goal-display";
 import { GoalForm } from "./goal-form";
 import { HabitForm } from "./habit-form";
 import { GoalStatusDistribution, HabitActivityTrend } from "./overview-charts";
-import { TodayHabits } from "./today-habits";
+import { WeeklyHabitTracker } from "./weekly-habit-tracker";
 
 const rangeOptions = overviewRanges.map((value) => ({ value, label: value + " Days" }));
 
@@ -48,8 +48,7 @@ export function GoalsHabitsOverviewPage() {
                     description={data.todayProgress.eligible ? "Eligible habits completed" : "No eligible habits today"}
                     icon={CalendarCheck} compactMobile className="border-t-2 border-t-warning" />
             </div>
-            <TodayHabits resource={{ ...resource, data: data.todayHabits }}
-                emptyMessage={data.habitCount === 0 ? "No habits yet. Add a habit to start tracking." : undefined} />
+            <WeeklyHabitTracker onChanged={resource.reload} />
             <div className="grid min-w-0 gap-5 lg:grid-cols-2">
                 <Card className="flex min-w-0 flex-col justify-center p-4 sm:p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">

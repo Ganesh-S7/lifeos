@@ -59,6 +59,7 @@ test("Habit tracking on local MySQL", {
     const calendar = await import(root + "/[id]/calendar/route.ts");
     const completion = await import(root + "/[id]/completions/[date]/route.ts");
     const todayRoute = await import(root + "/today/route.ts");
+    const weekRoute = await import(root + "/week/route.ts");
     const { calendarStorageDate } = await import("../src/features/goals-habits/utils/calendar.ts");
     const { changeHabitLifecycle } = await import("../src/features/goals-habits/server/habit-service.ts");
     const { readHabitCalendar, setHabitCompletion } = await import("../src/features/goals-habits/server/habit-tracking-service.ts");
@@ -87,6 +88,34 @@ test("Habit tracking on local MySQL", {
     };
     const readVersion = async (id) => (await db.habit.findUniqueOrThrow({ where: { id } })).version;
     const count = (id) => db.habitCompletion.count({ where: { habitId: id } });
+
+    await t.test("weekly matrix is owner scoped and resolves cross-month dates and quota using existing tracking rules", async () => {
+        const week = (search = "?timeZone=Asia%2FKolkata") => invoke(weekRoute, "GET", "/week" + search);
+        session(null);
+        await check(week(), 401);
+        session(owner);
+        await check(week(""), 400);
+        await check(week("?timeZone=UTC&offset=-1"), 400);
+        t.mock.timers.setTime(new Date("2026-10-31T20:00:00Z").getTime());
+        try {
+            const weekly = await create("Weekly matrix", { frequencyType: "WEEKLY_TARGET", weeklyTarget: 1 }, ["2026-10-31"]);
+            const selected = await create("Selected matrix", { frequencyType: "SELECTED_DAYS", selectedWeekdays: 1 });
+            await create("Paused matrix", { lifecycleState: "PAUSED" });
+            await create("Foreign matrix", {}, [], foreign);
+            const data = await check(week());
+            assert.equal(data.today, "2026-11-01");
+            assert.deepEqual(data.dates, ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"]);
+            assert.deepEqual(data.habits.map(({ id }) => id), [selected.id, weekly.id]);
+            assert.equal(data.habits[0].days[0].action, "COMPLETE");
+            assert.equal(data.habits[0].days[1].state, "UNSCHEDULED");
+            assert.equal(data.habits[1].days[5].action, "UNDO");
+            assert.equal(data.habits[1].days[6].quotaReached, true);
+            assert.equal(data.habits[1].targetAchieved, true);
+            assert.deepEqual((await check(week("?timeZone=Asia%2FKolkata&offset=20"))).habits, []);
+        } finally {
+            t.mock.timers.setTime(new Date("2026-11-05T20:00:00Z").getTime());
+        }
+    });
 
     await t.test("browser management requires a valid timezone and headerless reads retain UTC", async () => {
         session(owner);

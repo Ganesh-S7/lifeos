@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type ComponentProps, type FormEvent } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, Input, Select } from "@/components/ui";
 import type { GoalsHabitsCategory, HabitFrequencyType } from "@/generated/prisma/enums";
 import { habitApi, habitsApi, writeHabit } from "../api/habits";
@@ -11,11 +11,15 @@ import { categoryOptions } from "./goal-display";
 import { frequencyLabels, PendingTarget, weekdays } from "./habit-display";
 import { HabitGoalPicker } from "./habit-goal-picker";
 
-type FormProps = { habit?: HabitDetail; disabled?: boolean; triggerLabel?: string; onSaved: (habit: HabitDetail) => void; onConflict?: () => void };
+type FormProps = { habit?: HabitDetail; disabled?: boolean; triggerLabel?: string; onSaved: (habit: HabitDetail) => void; onConflict?: () => void;
+    control?: { open: boolean; onOpenChange: (open: boolean) => void; onCloseAutoFocus: ComponentProps<typeof DialogContent>["onCloseAutoFocus"] };
+};
 const frequencyOptions = (Object.keys(frequencyLabels) as HabitFrequencyType[]).map((value) => ({ value, label: frequencyLabels[value] }));
 
 export function HabitForm(props: FormProps) {
-    const [open, setOpen] = useState(false);
+    const [internalOpen, setInternalOpen] = useState(false);
+    const open = props.control?.open ?? internalOpen;
+    const setOpen = props.control?.onOpenChange ?? setInternalOpen;
     const mutation = useGoalsHabitsMutation();
 
     return <Dialog open={open} onOpenChange={(next) => {
@@ -23,16 +27,16 @@ export function HabitForm(props: FormProps) {
         mutation.clear();
         setOpen(next);
     }}>
-        <DialogTrigger asChild>
+        {!props.control && <DialogTrigger asChild>
             <Button className="min-h-11" disabled={props.disabled} variant={props.habit ? "secondary" : "primary"}>
                 {props.triggerLabel ?? (props.habit ? "Edit habit" : "Create habit")}
             </Button>
-        </DialogTrigger>
-        {open && <HabitFields {...props} mutation={mutation} close={() => setOpen(false)} />}
+        </DialogTrigger>}
+        {open && <HabitFields {...props} mutation={mutation} close={() => { mutation.clear(); setOpen(false); }} />}
     </Dialog>;
 }
 
-function HabitFields({ habit, onSaved, onConflict, mutation, close }: FormProps & {
+function HabitFields({ habit, onSaved, onConflict, mutation, close, control }: FormProps & {
     mutation: ReturnType<typeof useGoalsHabitsMutation>; close: () => void;
 }) {
     const id = useId();
@@ -80,7 +84,7 @@ function HabitFields({ habit, onSaved, onConflict, mutation, close }: FormProps 
         );
     }
 
-    return <DialogContent className="max-w-xl">
+    return <DialogContent className="max-w-xl" onCloseAutoFocus={control?.onCloseAutoFocus}>
         <DialogHeader>
             <DialogTitle>{original ? "Edit habit" : "Create habit"}</DialogTitle>
             <DialogDescription>{original ? "Update this habit and its schedule." : "Choose when you want to practise this habit."}</DialogDescription>

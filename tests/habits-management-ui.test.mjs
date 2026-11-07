@@ -17,7 +17,7 @@ const stubs = {
         export const useSearchParams = () => new URLSearchParams(${ref}.query);`,
     "../hooks/use-resource": `export const useGoalsHabitsResource = (_, path) =>
         new URL(path, "http://localhost").pathname.endsWith("/calendar") ? ${ref}.calendar ?? {} :
-        new URL(path, "http://localhost").pathname.endsWith("/today") ? ${ref}.today ?? {} : ${ref}.resource;
+        new URL(path, "http://localhost").pathname.endsWith("/week") ? ${ref}.week ?? {} : ${ref}.resource;
         export const useGoalsHabitsMutation = () => ({ pending: false, error: "", busy: () => false });`,
 };
 
@@ -128,18 +128,31 @@ test("Calendar renders completion, pause and future states and only actionable b
     assert.doesNotMatch(html, /aria-label="Complete habit for [^"]+, Future"/);
 });
 
-test("Today's Habits renders progress, completion, achieved target, and direct detail links", () => {
+test("Weekly tracker renders seven responsive cells with actionable, completed, and unavailable states", () => {
     state.query = "";
     state.resource = { owner: "owner", data: { habits: [], hasMore: false } };
-    state.today = { data: { today: "2026-11-07", pendingCount: 1, habits: [
-        { id: "habit-2", name: "Read today", completed: true, pending: false, weekly: { actual: 3, target: 3, targetAchieved: true } },
-        { id: "habit-3", name: "Walk today", completed: false, pending: true, weekly: null },
+    const dates = ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"];
+    const days = (states) => dates.map((date, index) => ({ date, state: states[index],
+        action: states[index] === "COMPLETED" ? "UNDO" : states[index] === "SCHEDULED" ? "COMPLETE" : null,
+        quotaReached: states[index] === "FLEXIBLE",
+    }));
+    state.week = { data: { today: dates[5], dates, nextOffset: null, habits: [
+        { id: "daily", name: "Read daily", completed: 1, total: 7, targetAchieved: false,
+            days: days(["SCHEDULED", "SCHEDULED", "SCHEDULED", "SCHEDULED", "SCHEDULED", "COMPLETED", "FUTURE"]) },
+        { id: "selected", name: "Run on Monday", completed: 0, total: 1, targetAchieved: false,
+            days: days(["SCHEDULED", "UNSCHEDULED", "UNSCHEDULED", "UNSCHEDULED", "UNSCHEDULED", "UNSCHEDULED", "FUTURE"]) },
+        { id: "weekly", name: "Practice twice", completed: 2, total: 2, targetAchieved: true,
+            days: days(["COMPLETED", "FLEXIBLE", "FLEXIBLE", "FLEXIBLE", "FLEXIBLE", "COMPLETED", "FUTURE"]) },
     ] } };
     const html = markup(HabitsPage);
-    assert.match(html, /Today’s Habits/);
-    assert.match(html, /1 pending/);
-    assert.match(html, /3 of 3 this week/);
-    assert.match(html, /Completed today/);
-    assert.match(html, /Target achieved/);
-    assert.ok(html.includes('href="/goals-habits/habits/habit-2"'));
+    assert.match(html, /Weekly Habit Tracker/);
+    assert.match(html, /grid-cols-7/);
+    assert.equal((html.match(/data-week-date=/g) ?? []).length, 21);
+    assert.match(html, /<button[^>]*role="checkbox" aria-checked="true" aria-label="Read daily · [^"]*"/);
+    assert.match(html, /<button[^>]*role="checkbox" aria-checked="false" aria-label="Read daily · [^"]*"/);
+    assert.match(html, /aria-disabled="true" aria-label="Run on Monday · [^"]*Unscheduled"/);
+    assert.match(html, /aria-disabled="true" aria-label="Practice twice · [^"]*Weekly target achieved"/);
+    assert.match(html, /2 \/ 2/);
+    assert.match(html, /Target Achieved/);
+    assert.ok(html.includes('href="/goals-habits/habits/daily"'));
 });

@@ -2,7 +2,8 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/client";
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client";
 import type { z } from "zod";
 import type { HabitCreate, habitListSchema, habitUpdateSchema } from "../schemas/foundation-schema";
-import { calendarStorageDate } from "../utils/calendar";
+import { calendarDateFromStorage, calendarStorageDate, mondayWeek } from "../utils/calendar";
+import { weeklyTargetProgress } from "../utils/habit-progress";
 import {
     HabitTimelineConflict, InvalidHabitLifecycle, isPendingWeeklyTarget, planHabitChange, resolveHabitPeriod, weekdaysToMask, type HabitChange,
 } from "../utils/habit-periods";
@@ -53,11 +54,21 @@ function summary(row: Prisma.HabitGetPayload<{ include: ReturnType<typeof summar
 
 export async function listHabits(client: Reader, userId: string, today: string, query: z.output<typeof habitListSchema>) {
     const day = calendarStorageDate(today);
+    const week = mondayWeek(today);
     const rows = await client.habit.findMany({
         where: { userId, periods: query.view === "ALL" ? undefined : { some: { ...effectiveOn(day), lifecycleState: query.view } } },
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: query.offset, take: query.limit + 1, include: summaryInclude(day),
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: query.offset, take: query.limit + 1,
+        include: { ...summaryInclude(day), completions: {
+            where: { completedOn: { gte: calendarStorageDate(week.start), lte: calendarStorageDate(week.end) } },
+            select: { completedOn: true },
+        } },
     });
-    return { habits: rows.slice(0, query.limit).map((row) => summary(row, today)), hasMore: rows.length > query.limit };
+    return { habits: rows.slice(0, query.limit).map((row) => {
+        const habit = summary(row, today);
+        const target = habit.current?.weeklyTarget;
+        const weekly = target ? weeklyTargetProgress(row.completions.map(({ completedOn }) => calendarDateFromStorage(completedOn)), today, target) : null;
+        return { ...habit, weekly };
+    }), hasMore: rows.length > query.limit };
 }
 
 export async function readHabit(client: Reader, userId: string, id: string, today: string) {

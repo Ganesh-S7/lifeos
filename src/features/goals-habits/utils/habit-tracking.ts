@@ -27,6 +27,10 @@ export function completionBlock(period: PeriodSnapshot | null, date: string, com
 
 export function habitCalendarDays(month: string, today: string, periods: readonly PeriodSnapshot[], completions: readonly string[]) {
     const { first, days } = habitMonthBounds(month);
+    return habitTrackingDays(first, days, today, periods, completions);
+}
+
+export function habitTrackingDays(first: string, days: number, today: string, periods: readonly PeriodSnapshot[], completions: readonly string[]) {
     const done = new Set(completions);
     return Array.from({ length: days }, (_, offset) => {
         const date = addCalendarDays(first, offset);
