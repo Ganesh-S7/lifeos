@@ -6,12 +6,12 @@ import { GoalsHabitsRequestError, requestGoalsHabits } from "../api/request";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "The request failed. Try again.";
 
-export function useGoalsHabitsResource<T>(resource: "goals" | "habits", path: string) {
+export function useGoalsHabitsResource<T>(resource: "goals" | "habits", path: string, refreshKey?: number) {
     const session = authClient.useSession();
     const owner = session.isPending ? undefined : session.data?.user.id;
     const [revision, setRevision] = useState(0);
     const scope = JSON.stringify([owner, resource, path]);
-    const key = JSON.stringify([scope, revision]);
+    const key = JSON.stringify([scope, revision, refreshKey]);
     const [result, setResult] = useState<{ scope: string; key: string; data?: T; error?: string }>();
 
     useEffect(() => {

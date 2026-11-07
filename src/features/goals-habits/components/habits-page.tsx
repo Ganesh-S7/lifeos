@@ -11,6 +11,7 @@ import { categoryLabel } from "./goal-display";
 import { HabitActions } from "./habit-actions";
 import { HabitBadge, habitScheduleLabel, HabitsLoading, LinkedGoal, PendingTarget } from "./habit-display";
 import { HabitForm } from "./habit-form";
+import { TodayHabits, useTodayHabits } from "./today-habits";
 
 const pageSize = 20;
 const views = { ACTIVE: "Active", PAUSED: "Paused", ARCHIVED: "Archived", ALL: "All" } as const;
@@ -27,6 +28,12 @@ export function HabitsPage() {
     const { view, offset } = parsed.success ? parsed.data : habitListSchema.parse({});
     const resource = useGoalsHabitsResource<HabitList>("habits", habitApiQuery(habitsApi, { view, offset: String(offset), limit: String(pageSize) }));
     const data = resource.data;
+    const today = useTodayHabits();
+
+    function refreshHabits() {
+        resource.reload();
+        today.reload();
+    }
 
     return <div className="min-w-0 space-y-5">
         <header className="flex flex-wrap items-start justify-between gap-3">
@@ -34,6 +41,7 @@ export function HabitsPage() {
                 <p className="mt-1 text-sm text-text-secondary">Manage your habits and their schedules.</p></div>
             {resource.owner && <HabitForm key={resource.owner} onSaved={(habit) => router.push(habitPath(habit.id))} />}
         </header>
+        {resource.owner && <TodayHabits resource={today} />}
         <nav aria-label="Habit views" className="flex flex-wrap gap-2">
             {Object.entries(views).map(([value, label]) => <Link key={value} href={listPath(value)} scroll={false}
                 aria-current={value === view ? "page" : undefined}
@@ -62,8 +70,9 @@ export function HabitsPage() {
                                     <PendingTarget pending={habit.pending} />
                                     {habit.linkedGoal && <div className="text-sm"><LinkedGoal goal={habit.linkedGoal} /></div>}
                                 </div>
-                                <HabitActions habit={habit} refreshing={resource.refreshing} onSaved={resource.reload} reload={resource.reload}
+                                <HabitActions habit={habit} refreshing={resource.refreshing} onSaved={refreshHabits} reload={refreshHabits}
                                     onDeleted={() => {
+                                        today.reload();
                                         if (data.habits.length === 1 && offset > 0) router.replace(listPath(view, Math.max(0, offset - pageSize)));
                                         else resource.reload();
                                     }} />

@@ -61,10 +61,13 @@ test("Habit API on local MySQL", {
     const { calendarStorageDate, nextMonday, viewerCalendarDate } = await import("../src/features/goals-habits/utils/calendar.ts");
     const { habitPeriodDto } = await import("../src/features/goals-habits/server/foundation-dto.ts");
     const base = testOrigin + "/api/goals-habits/habits";
-    const request = (route, method, id, body, query = "", headers = sameOriginHeaders()) =>
-        route[method](new Request(base + (id ? "/" + id : "") + query, {
+    const request = (route, method, id, body, query = "", headers = sameOriginHeaders()) => {
+        const target = new URL(base + (id ? "/" + id : "") + query);
+        if (!target.searchParams.has("timeZone")) target.searchParams.set("timeZone", "UTC");
+        return route[method](new Request(target, {
             method, headers, body: body === undefined ? undefined : JSON.stringify(body),
         }), id ? { params: Promise.resolve({ id }) } : undefined);
+    };
     const check = async (response, expected = 200) => {
         const result = await response;
         const body = await result.json();

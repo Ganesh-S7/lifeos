@@ -25,11 +25,11 @@ export class HabitError extends Error {
     }
 }
 
-const missing = () => new HabitError("NOT_FOUND", "Habit not found.", 404);
+export const habitNotFound = () => new HabitError("NOT_FOUND", "Habit not found.", 404);
 const unavailableGoal = () => new HabitError("GOAL_NOT_FOUND", "Linked goal not found.", 404);
-const conflict = () => new HabitError("CONCURRENT_MODIFICATION", "This habit changed. Refresh it before trying again.", 409);
+export const habitConflict = () => new HabitError("CONCURRENT_MODIFICATION", "This habit changed. Refresh it before trying again.", 409);
 
-function effectiveOn(date: Date): Prisma.HabitPeriodWhereInput {
+export function effectiveOn(date: Date): Prisma.HabitPeriodWhereInput {
     return { effectiveFrom: { lte: date }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: date } }] };
 }
 
@@ -62,7 +62,7 @@ export async function listHabits(client: Reader, userId: string, today: string, 
 
 export async function readHabit(client: Reader, userId: string, id: string, today: string) {
     const row = await client.habit.findUnique({ where: { id, userId }, include: summaryInclude(calendarStorageDate(today)) });
-    if (!row) throw missing();
+    if (!row) throw habitNotFound();
     return summary(row, today);
 }
 
@@ -78,19 +78,19 @@ async function checkGoal(tx: Prisma.TransactionClient, userId: string, goalId?: 
     if (goalId && !await tx.goal.findUnique({ where: { id: goalId, userId }, select: { id: true } })) throw unavailableGoal();
 }
 
-async function transaction<T>(client: Writer, run: (tx: Prisma.TransactionClient) => Promise<T>) {
+export async function habitTransaction<T>(client: Writer, run: (tx: Prisma.TransactionClient) => Promise<T>) {
     try {
         return await client.$transaction(run, { isolationLevel: "Serializable" });
     } catch (error) {
         if (error instanceof HabitTimelineConflict) throw new HabitError("HABIT_DATE_CONFLICT", error.message, 409);
         if (error instanceof InvalidHabitLifecycle) throw new HabitError("INVALID_LIFECYCLE", error.message, 400);
-        if (error instanceof PrismaClientKnownRequestError && error.code === "P2034") throw conflict();
+        if (error instanceof PrismaClientKnownRequestError && error.code === "P2034") throw habitConflict();
         throw error;
     }
 }
 
 export function createHabit(client: Writer, userId: string, today: string, input: HabitCreate) {
-    return transaction(client, async (tx) => {
+    return habitTransaction(client, async (tx) => {
         const { schedule, goalId, ...fields } = input;
         await checkGoal(tx, userId, goalId);
         const row = await tx.habit.create({
@@ -105,11 +105,11 @@ export function createHabit(client: Writer, userId: string, today: string, input
 
 function writeHabit<T>(client: Writer, userId: string, id: string, version: number,
     run: (tx: Prisma.TransactionClient) => Promise<T>) {
-    return transaction(client, async (tx) => {
+    return habitTransaction(client, async (tx) => {
         const claimed = await tx.habit.updateMany({ where: ownedVersionWhere(userId, id, version), data: { version: { increment: 1 } } });
         if (claimed.count !== 1) {
             const owned = await tx.habit.findUnique({ where: { id, userId }, select: { id: true } });
-            throw owned ? conflict() : missing();
+            throw owned ? habitConflict() : habitNotFound();
         }
         return run(tx);
     });
@@ -124,7 +124,7 @@ async function applyChange(tx: Prisma.TransactionClient, habitId: string, today:
             where: { id: closure.id, habitId, effectiveTo: closure.expectedEffectiveTo === null ? null : calendarStorageDate(closure.expectedEffectiveTo) },
             data: { effectiveTo: calendarStorageDate(closure.effectiveTo) },
         });
-        if (affected.count !== 1) throw conflict();
+        if (affected.count !== 1) throw habitConflict();
     }
     if (plan.create.length) {
         await tx.habitPeriod.createMany({ data: plan.create.map((period) => ({ ...periodData(period), habitId })) });

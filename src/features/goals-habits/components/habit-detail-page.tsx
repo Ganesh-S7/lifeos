@@ -9,6 +9,7 @@ import { useGoalsHabitsResource } from "../hooks/use-resource";
 import type { HabitDetail } from "../server/habit-service";
 import { categoryLabel } from "./goal-display";
 import { HabitActions } from "./habit-actions";
+import { HabitCalendar } from "./habit-calendar";
 import { frequencyLabels, HabitBadge, HabitsLoading, LinkedGoal, PendingTarget, weekdays } from "./habit-display";
 
 export function HabitDetailPage({ id }: { id: string }) {
@@ -50,6 +51,8 @@ export function HabitDetailPage({ id }: { id: string }) {
                 </dl> : <p className="text-sm text-text-secondary">No schedule is effective on this calendar date.</p>}
                 <PendingTarget pending={habit.pending} />
             </Card>
+            <HabitCalendar key={JSON.stringify([resource.owner, id])} habit={habit} version={habit.version}
+                refreshing={resource.refreshing} onChanged={resource.reload} />
         </>}
     </div>;
 }
