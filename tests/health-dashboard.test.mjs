@@ -1,4 +1,5 @@
 import "./helpers/register-typescript.mjs";
+import { dashboardWidgetStub } from "./helpers/dashboard-widget-stub.mjs";
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import { registerHooks } from "node:module";
@@ -16,6 +17,7 @@ const boundary = {};
 globalThis[Symbol.for(key)] = boundary;
 const ref = `globalThis[Symbol.for(${JSON.stringify(key)})]`;
 const stubs = {
+    "./dashboard-history": dashboardWidgetStub(),
     "@/lib/auth-client": `export const authClient = { useSession() { return ${ref}.session; } };`,
     "@/features/health/store/health-store": `
         export function useHealthHydration(userId, pending) { ${ref}.hydration = [userId, pending]; }

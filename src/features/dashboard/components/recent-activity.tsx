@@ -3,14 +3,12 @@
 import Link from "next/link";
 import { HeartPulse } from "lucide-react";
 import { Card, LoadError, Skeleton, SkeletonRegion } from "@/components/ui";
-import { getRecentHealthLogs } from "@/features/health/utils/health-calculations";
 import { getHealthLogSummary } from "@/features/health/utils/health-formatters";
 import { formatDateDisplay } from "@/lib/utils/date";
-import { useDashboardHealth } from "../hooks/use-dashboard-health";
+import { useDashboardWidget } from "./dashboard-history";
 
 export function RecentActivity() {
-    const { ready, failed, logs, retry } = useDashboardHealth();
-    const recentLogs = getRecentHealthLogs(logs, 5);
+    const { data: recentLogs, error, retry } = useDashboardWidget("recentHealth", "health");
 
     return (
         <Card>
@@ -24,8 +22,8 @@ export function RecentActivity() {
                 </Link>
             </div>
 
-            {!ready ? (
-                failed ? (
+            {!recentLogs || error ? (
+                error ? (
                     <LoadError message="Unable to load your health data. Please try again." onRetry={retry} />
                 ) : (
                     <SkeletonRegion label="Loading recent health activity" className="space-y-4 p-5">

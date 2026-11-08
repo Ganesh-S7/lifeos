@@ -6,15 +6,15 @@ import { InfoTooltip, LoadError, Skeleton, SkeletonRegion, Stat } from "@/compon
 import { formatDateDisplay } from "@/lib/utils/date";
 import { getLatestSleepLog, getLatestWeightLog } from "@/features/health/utils/health-calculations";
 import { formatHealthDuration, formatHealthNumber } from "@/features/health/utils/health-formatters";
-import { useDashboardHealth } from "../hooks/use-dashboard-health";
+import { useDashboardSnapshot } from "./dashboard-history";
 
 export function HealthStats() {
-    const { ready, failed, logs, targets, retry } = useDashboardHealth();
+    const { measurements: { data, error, retry } } = useDashboardSnapshot();
 
-    if (!ready) {
+    if (!data || error) {
         return (
             <div className="col-span-2">
-                {failed ? (
+                {error ? (
                     <LoadError message="Unable to load your health data. Please try again." onRetry={retry} />
                 ) : (
                     <SkeletonRegion label="Loading health statistics" className="grid grid-cols-2 gap-3 lg:gap-4">
@@ -31,8 +31,9 @@ export function HealthStats() {
         );
     }
 
-    const weight = getLatestWeightLog(logs);
-    const sleep = getLatestSleepLog(logs);
+    const weight = getLatestWeightLog(data.logs);
+    const sleep = getLatestSleepLog(data.logs);
+    const { targets } = data;
     const weightDescription = weight
         ? `Recorded ${formatDateDisplay(weight.date)}`
         : "No weight recorded yet";

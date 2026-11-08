@@ -87,7 +87,8 @@ export function setHabitCompletion(client: Writer, userId: string, id: string, d
     });
 }
 
-export async function readTodayHabits(client: Pick<PrismaClient, "habit">, userId: string, today: string, previewLimit?: number) {
+export async function readTodayHabits(client: Pick<PrismaClient, "habit">, userId: string, today: string, previewLimit?: number,
+    eligiblePreviewOnly = false) {
     const active = { ...effectiveOn(calendarStorageDate(today)), lifecycleState: "ACTIVE" } satisfies Prisma.HabitPeriodWhereInput;
     const week = completionWeek(today);
     const readPage = (cursor?: string) => client.habit.findMany({
@@ -115,6 +116,8 @@ export async function readTodayHabits(client: Pick<PrismaClient, "habit">, userI
         };
     }
     const habits: NonNullable<ReturnType<typeof summarize>>[] = [];
+    let firstPending: typeof habits[number] | undefined;
+    let firstCompleted: typeof habits[number] | undefined;
     let activeCount = 0;
     let scheduledCount = 0;
     let completedCount = 0;
@@ -129,10 +132,19 @@ export async function readTodayHabits(client: Pick<PrismaClient, "habit">, userI
             scheduledCount++;
             completedCount += Number(habit.completed);
             pendingCount += Number(habit.pending);
-            if (previewLimit === undefined || habits.length < previewLimit) habits.push(habit);
+            if (eligiblePreviewOnly && habit.pending) firstPending ??= habit;
+            if (eligiblePreviewOnly && habit.completed) firstCompleted ??= habit;
+            if ((!eligiblePreviewOnly || habit.pending || habit.completed) && (previewLimit === undefined || habits.length < previewLimit)) {
+                habits.push(habit);
+            }
         }
         cursor = previewLimit !== undefined && rows.length === 100 ? rows.at(-1)?.id : undefined;
     } while (cursor);
+    if (eligiblePreviewOnly && habits.length > 1) {
+        // Reserve a slot when the alphabetical cap would otherwise hide an entire state.
+        if (firstCompleted && !habits.some((habit) => habit.completed)) habits[habits.length - 1] = firstCompleted;
+        if (firstPending && !habits.some((habit) => habit.pending)) habits[habits.length - 1] = firstPending;
+    }
     return { today, activeCount, scheduledCount, completedCount, pendingCount, habits };
 }
 

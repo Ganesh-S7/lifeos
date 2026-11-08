@@ -3,13 +3,10 @@
 import Link from "next/link";
 import { Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
-import { useFinance } from "@/features/finance/store/finance-store";
-import { categorySpending } from "@/features/finance/utils/finance-calculations";
-import { monthlyActivityComparison } from "@/features/finance/utils/finance-comparisons";
 import { FinanceComparison } from "@/features/finance/components/overview/finance-comparison";
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
 import { formatCurrency } from "@/lib/utils/currency";
-import { formatDateValue } from "@/lib/utils/date";
+import { financeDashboardComparison, useDashboardSnapshot, useDashboardWidget } from "./dashboard-history";
 
 const categoryColors = [
     "var(--chart-income)",
@@ -23,18 +20,14 @@ const categoryColors = [
 const percentageFormatter = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 
 export function SpendingOverview() {
-    const { data, ready, loadError, refreshError, refreshing, retry } = useFinance();
+    const { data: categories, error, refreshing, retry } = useDashboardWidget("spending", "finance");
+    const { finance: { data: finance } } = useDashboardSnapshot();
     const now = new Date();
-    const today = formatDateValue(now);
-    const activity = monthlyActivityComparison(data.transactions, now);
-    const categories = categorySpending(
-        data.transactions.filter((transaction) => transaction.date <= today),
-        today.slice(0, 7),
-    );
-    const slices = categories.map((item, index) => ({
+    const total = categories?.reduce((sum, item) => sum + item.amount, 0) ?? 0;
+    const slices = categories?.map((item, index) => ({
         ...item,
         fill: categoryColors[index % categoryColors.length],
-    }));
+    })) ?? [];
 
     return (
         <Card className="min-w-0 overflow-hidden">
@@ -50,20 +43,20 @@ export function SpendingOverview() {
                 </Link>
             </div>
             <div className="space-y-5 px-5 pb-5">
-                {!ready ? (
-                    loadError ? (
+                {!categories ? (
+                    error ? (
                         <LoadError message="Unable to load your spending. Please try again." onRetry={retry} />
                     ) : (
                         <SkeletonRegion label="Loading spending by category"><ChartSkeleton /></SkeletonRegion>
                     )
                 ) : (
                     <>
-                        <FinanceRefreshNotice message={refreshError} refreshing={refreshing} onRetry={retry} />
+                        <FinanceRefreshNotice message={error ? "Saved records retained. Unable to refresh spending." : ""} refreshing={refreshing} onRetry={retry} />
                         <div>
                             <p className="text-3xl font-semibold tracking-tight text-text-primary">
-                                {formatCurrency(activity.current.expenses)}
+                                {formatCurrency(total)}
                             </p>
-                            <FinanceComparison comparison={activity.expenses} period="vs previous period" />
+                            {finance && <FinanceComparison comparison={financeDashboardComparison(finance, "expenses")} period="vs previous period" />}
                         </div>
                         {categories.length === 0 ? (
                             <p className="py-5 text-sm text-text-muted">No expenses recorded this month yet.</p>
@@ -111,7 +104,7 @@ export function SpendingOverview() {
                                                 <span className="tabular-nums text-text-primary">
                                                     {formatCurrency(item.amount)}
                                                     <span className="ml-2 text-text-muted">
-                                                        {percentageFormatter.format(item.amount / activity.current.expenses * 100)}%
+                                                        {percentageFormatter.format(item.amount / total * 100)}%
                                                     </span>
                                                 </span>
                                             </div>

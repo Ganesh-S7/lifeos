@@ -4,12 +4,13 @@ import { addCalendarDays, calendarDateFromStorage, calendarStorageDate } from ".
 import { listGoals, openGoalStatuses } from "./goal-service";
 import { readTodayHabits } from "./habit-tracking-service";
 
-export function readGoalsHabitsOverview(client: Pick<PrismaClient, "$transaction">, userId: string, today: string, days: 7 | 30 | 60) {
+export function readGoalsHabitsOverview(client: Pick<PrismaClient, "$transaction">, userId: string, today: string, days: 7 | 30 | 60,
+    { eligibleHabitPreviewOnly = false, includeGoalMilestoneCounts = false } = {}) {
     const start = addCalendarDays(today, 1 - days);
     return client.$transaction(async (tx) => {
         const [statuses, todayHabits, habitCount, completions, activeGoals] = await Promise.all([
             tx.goal.groupBy({ by: ["status"], where: { userId }, _count: { _all: true } }),
-            readTodayHabits(tx, userId, today, 8),
+            readTodayHabits(tx, userId, today, 8, eligibleHabitPreviewOnly),
             tx.habit.count({ where: { userId } }),
             // The unique habitId/completedOn key makes each row one distinct habit completion for its date.
             tx.habitCompletion.groupBy({
@@ -17,7 +18,7 @@ export function readGoalsHabitsOverview(client: Pick<PrismaClient, "$transaction
                     gte: calendarStorageDate(start), lte: calendarStorageDate(today),
                 } }, _count: { _all: true },
             }),
-            listGoals(tx, userId, { view: "ACTIVE", sort: "updated-desc", limit: 5, offset: 0 }),
+            listGoals(tx, userId, { view: "ACTIVE", sort: "updated-desc", limit: 5, offset: 0 }, { includeMilestoneCounts: includeGoalMilestoneCounts }),
         ]);
 
         const statusCounts = Object.fromEntries(Object.values(GoalStatus).map((status) => [status, 0])) as Record<GoalStatus, number>;
@@ -34,6 +35,7 @@ export function readGoalsHabitsOverview(client: Pick<PrismaClient, "$transaction
             habitCount, activeHabitCount: todayHabits.activeCount,
             todayProgress: { completed: todayHabits.completedCount, eligible: todayHabits.completedCount + todayHabits.pendingCount },
             todayHabits, activity, activeGoals: activeGoals.goals,
+            ...(includeGoalMilestoneCounts ? { goalMilestoneCounts: activeGoals.milestoneCounts } : {}),
         };
     }, { isolationLevel: "RepeatableRead" });
 }

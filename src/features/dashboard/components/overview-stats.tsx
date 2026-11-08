@@ -3,22 +3,20 @@
 import { ArrowLeftRight, Wallet } from "lucide-react";
 import { InfoTooltip, LoadError, Skeleton, SkeletonRegion, Stat } from "@/components/ui";
 import { formatCurrency } from "@/lib/utils/currency";
-import { useFinance } from "@/features/finance/store/finance-store";
-import { monthlyActivityComparison } from "@/features/finance/utils/finance-comparisons";
 import { FinanceComparison } from "@/features/finance/components/overview/finance-comparison";
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
 import { HealthStats } from "./health-stats";
+import { financeDashboardComparison, useDashboardSnapshot } from "./dashboard-history";
 
 export function OverviewStats() {
-    const { data, ready, loadError, refreshError, refreshing, retry } = useFinance();
-    const activity = monthlyActivityComparison(data.transactions, new Date());
+    const { finance: { data, error, refreshing, retry } } = useDashboardSnapshot();
 
     return (
         <section className="space-y-3">
             <div className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4">
-                {!ready ? (
+                {!data ? (
                     <div className="col-span-2">
-                        {loadError ? <LoadError message={loadError} onRetry={retry} /> : (
+                        {error ? <LoadError message={error} onRetry={retry} /> : (
                             <SkeletonRegion
                                 label="Loading financial statistics"
                                 className="grid grid-cols-2 gap-3 lg:gap-4"
@@ -38,7 +36,7 @@ export function OverviewStats() {
                         <Stat
                             compactMobile
                             label="Monthly spending"
-                            value={formatCurrency(activity.current.expenses)}
+                            value={formatCurrency(Number(data.monthToDate.expenses))}
                             className="min-w-0"
                             labelInfo={
                                 <InfoTooltip label="About monthly spending">
@@ -48,12 +46,12 @@ export function OverviewStats() {
                             }
                             icon={Wallet}
                             footerClassName="mt-auto pt-3"
-                            footer={<FinanceComparison comparison={activity.expenses} period="vs previous period" />}
+                            footer={<FinanceComparison comparison={financeDashboardComparison(data, "expenses")} period="vs previous period" />}
                         />
                         <Stat
                             compactMobile
                             label="Net cash flow"
-                            value={formatCurrency(activity.current.netCashFlow)}
+                            value={formatCurrency(Number(data.monthToDate.netCashFlow))}
                             className="min-w-0"
                             labelInfo={
                                 <InfoTooltip label="About net cash flow">
@@ -63,14 +61,14 @@ export function OverviewStats() {
                             }
                             icon={ArrowLeftRight}
                             footerClassName="mt-auto pt-3"
-                            footer={<FinanceComparison comparison={activity.netCashFlow} period="vs previous period" />}
+                            footer={<FinanceComparison comparison={financeDashboardComparison(data, "netCashFlow")} period="vs previous period" />}
                         />
                     </>
                 )}
                 <HealthStats />
             </div>
-            {ready && (
-                <FinanceRefreshNotice message={refreshError} refreshing={refreshing} onRetry={retry} />
+            {data && (
+                <FinanceRefreshNotice message={error ? "Saved records retained. Unable to refresh Finance." : ""} refreshing={refreshing} onRetry={retry} />
             )}
         </section>
     );

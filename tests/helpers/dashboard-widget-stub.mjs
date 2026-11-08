@@ -1,0 +1,40 @@
+const source = (path) => JSON.stringify(new URL(`../../src/${path}.ts`, import.meta.url).href);
+
+export function dashboardWidgetStub(finance = "undefined") {
+    return `import { useDashboardHealth } from ${source("features/dashboard/hooks/use-dashboard-health")};
+        import { buildFinanceCashFlowChartData } from ${source("features/finance/utils/finance-chart-data")};
+        import { categorySpending } from ${source("features/finance/utils/finance-calculations")};
+        import { compareValues, monthlyActivityComparison } from ${source("features/finance/utils/finance-comparisons")};
+        import { getRecentHealthLogs, getWeightTrend } from ${source("features/health/utils/health-calculations")};
+        import { formatDateValue } from ${source("lib/utils/date")};
+        const getFinance = () => (${finance});
+        const healthResult = () => {
+            const {ready, failed, logs, targets, retry} = useDashboardHealth();
+            return {data: ready ? {logs, targets} : undefined, error: failed ? 'Unavailable' : undefined, retry};
+        };
+        const financeResult = (state, data) => ({data: state?.ready ? data : undefined,
+            error: state?.loadError || (state?.refreshError ? 'Finance refresh failed' : undefined),
+            refreshing: state?.refreshing, retry: state?.retry});
+        export function useDashboardSnapshot() {
+            const state = getFinance();
+            const activity = monthlyActivityComparison(state?.data?.transactions ?? [], new Date());
+            return {finance: financeResult(state, {monthToDate: activity.current, comparison: {previous: activity.previous}}),
+                measurements: healthResult()};
+        }
+        export function financeDashboardComparison(data, key) {
+            return compareValues(data.monthToDate[key], data.comparison.previous[key], key === 'expenses');
+        }
+        export function useDashboardWidget(widget) {
+            if (widget === 'weightTrend' || widget === 'recentHealth') {
+                const result = healthResult();
+                const logs = result.data?.logs;
+                return {...result, data: !logs ? undefined : widget === 'recentHealth' ? getRecentHealthLogs(logs, 5)
+                    : getWeightTrend(logs, new Date(), 90).filter((point) => Number.isFinite(point.weightKg) && point.weightKg > 0)};
+            }
+            const state = getFinance();
+            const today = formatDateValue(new Date());
+            const entries = state?.data?.transactions ?? [];
+            return financeResult(state, widget === 'financeTrend' ? buildFinanceCashFlowChartData(entries, today)
+                : categorySpending(entries.filter((entry) => entry.date <= today), today.slice(0,7)));
+        }`;
+}

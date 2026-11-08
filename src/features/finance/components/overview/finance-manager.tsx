@@ -47,6 +47,7 @@ export type ManagerKind =
 interface Props {
     kind: ManagerKind | null;
     onClose: () => void;
+    onSaved?: () => void;
     editId?: string;
 }
 
@@ -66,6 +67,7 @@ const transactionTypes = [
 export function FinanceManager({
     kind,
     onClose,
+    onSaved,
     editId,
 }: Props) {
     const { data } = useFinance();
@@ -289,6 +291,7 @@ export function FinanceManager({
                     : kind === "investment" ? "Investment"
                         : kind === "liability" ? "Liability" : "Transaction";
                 notify.success(`${label} ${editId ? "updated" : "saved"}.`);
+                onSaved?.();
                 onClose();
             },
             onError: (cause) => {

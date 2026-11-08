@@ -11,7 +11,7 @@ import {
 } from "@/features/health/utils/health-calculations";
 import { formatProgressValue } from "@/features/health/utils/health-formatters";
 import { formatDateDisplay } from "@/lib/utils/date";
-import { useDashboardHealth } from "../hooks/use-dashboard-health";
+import { useDashboardSnapshot } from "./dashboard-history";
 
 const metrics = [
     { key: "calories", field: "caloriesKcal", label: "Calories", icon: Flame },
@@ -21,7 +21,8 @@ const metrics = [
 ] as const;
 
 export function HealthOverview() {
-    const { ready, failed, logs, targets, retry } = useDashboardHealth();
+    const { measurements: { data, error, retry } } = useDashboardSnapshot();
+    const { logs = [], targets = null } = data ?? {};
     const today = getTodayDateKey();
     const todayLog = getTodayHealthLog(logs, today);
     const progress = getTodayHealthProgress(todayLog, targets);
@@ -49,8 +50,8 @@ export function HealthOverview() {
                 </Link>
             </div>
 
-            {!ready ? (
-                failed ? (
+            {!data || error ? (
+                error ? (
                     <LoadError message="Unable to load your health data. Please try again." onRetry={retry} />
                 ) : (
                     <SkeletonRegion label="Loading today's health measurements" className="grid grid-cols-2 sm:grid-cols-4">

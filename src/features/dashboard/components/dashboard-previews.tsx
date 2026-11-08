@@ -1,0 +1,138 @@
+"use client";
+
+import Link from "next/link";
+import { useId, useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
+import { Button, Card, LoadError, Skeleton, SkeletonRegion } from "@/components/ui";
+import { careerApplicationPath } from "@/features/career/api/career-api";
+import { ApplicationStatus } from "@/features/career/components/application-status";
+import { goalPath, goalsPath } from "@/features/goals-habits/api/goals";
+import { habitPath, habitsPath, writeHabitCompletion } from "@/features/goals-habits/api/habits";
+import { GoalIdentity, GoalTargetDate } from "@/features/goals-habits/components/goal-card";
+import { GoalBadge, GoalProgress } from "@/features/goals-habits/components/goal-display";
+import { useGoalsHabitsMutation } from "@/features/goals-habits/hooks/use-resource";
+import type { DashboardSummary } from "../server/dashboard-summary";
+import { useDashboardSnapshot } from "./dashboard-history";
+
+type Habits = Extract<DashboardSummary["goalsHabits"], { ok: true }>["data"]["todayHabits"];
+
+function PreviewCard({ title, href, label, children }: { title: string; href: string; label: string; children: ReactNode }) {
+    const heading = useId();
+    return <Card role="region" aria-labelledby={heading} className="min-w-0">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border-subtle px-4 py-1 sm:px-5">
+            <h2 id={heading} className="text-sm font-semibold text-text-primary">{title}</h2>
+            <Link href={href} className="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">{label}</Link>
+        </header>
+        <div className="min-w-0 px-4 py-3 sm:px-5">{children}</div>
+    </Card>;
+}
+
+function PreviewState({ title, error, retry }: { title: string; error?: string; retry: () => void }) {
+    return error ? <LoadError message={error} onRetry={retry} /> :
+        <SkeletonRegion label={`Loading ${title}`} className="space-y-2 py-1"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></SkeletonRegion>;
+}
+
+export function TodayHabitsPreview() {
+    const { summary } = useDashboardSnapshot();
+    const section = summary.data?.goalsHabits;
+    return <PreviewCard title="Today’s Habits" href={habitsPath} label="View All Habits">
+        {summary.data && section?.ok ? <HabitCheckIns today={summary.data.today} preview={section.data.todayHabits}
+            refreshing={summary.refreshing} refreshError={summary.error} reload={summary.retry} /> :
+            <PreviewState title="today’s habits" error={summary.error ?? (section?.ok === false ? section.message : undefined)} retry={summary.retry} />}
+    </PreviewCard>;
+}
+
+function HabitCheckIns({ today, preview, refreshing, refreshError, reload }: {
+    today: string; preview: Habits; refreshing: boolean; refreshError?: string; reload: () => void;
+}) {
+    const mutation = useGoalsHabitsMutation();
+    const [lastChanged, setLastChanged] = useState<string>();
+    const pending = preview.habits.filter((habit) => habit.pending);
+    const completed = preview.habits.filter((habit) => habit.completed);
+    const pendingSlots = Math.min(pending.length, completed.length ? 3 : 4);
+    const take = (rows: Habits["habits"], limit: number) => {
+        const pinned = rows.find((habit) => habit.id === lastChanged);
+        if (!pinned || limit === 0 || rows.indexOf(pinned) < limit) return rows.slice(0, limit);
+        return [...rows.slice(0, limit - 1), pinned];
+    };
+    const habits = [...take(pending, pendingSlots), ...take(completed, 4 - pendingSlots)];
+    const locked = mutation.pending || refreshing || Boolean(refreshError);
+
+    return <div aria-busy={mutation.pending || refreshing} className="space-y-2">
+        <p aria-live="polite" className="text-xs text-text-secondary">
+            <strong className="font-semibold text-text-primary">{preview.completedCount} of {preview.eligibleCount} complete</strong> · {preview.pendingCount} pending
+        </p>
+        {habits.length ? <ul aria-label="Today’s habit preview" className="divide-y divide-border-subtle">
+            {habits.map((habit) => <li key={habit.id} className="flex min-w-0 items-center gap-2.5 py-1">
+                <Button variant="outline" role="checkbox" aria-label={`${habit.name} completed today`} aria-checked={habit.completed}
+                    aria-disabled={locked} className="size-11 min-h-11 shrink-0 p-0 aria-disabled:opacity-60"
+                    onClick={() => {
+                        if (locked) return;
+                        void mutation.run((signal) => writeHabitCompletion(habit.id, today, !habit.completed, false, signal), () => {
+                            setLastChanged(habit.id);
+                            reload();
+                        }, reload);
+                    }}>
+                    {habit.completed && <Check aria-hidden="true" className="size-4 text-success" />}
+                </Button>
+                <div className="min-w-0 flex-1">
+                    <Link href={habitPath(habit.id)} className="inline-flex min-h-11 items-center wrap-anywhere rounded-sm text-sm font-medium text-text-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{habit.name}</Link>
+                    {habit.weekly && <p className="-mt-1 pb-1 text-xs text-text-secondary">{habit.weekly.actual} of {habit.weekly.target} this week{habit.weekly.targetAchieved ? " · Target achieved" : ""}</p>}
+                </div>
+            </li>)}
+        </ul> : <p className="text-sm text-text-secondary">No habits scheduled for today.</p>}
+        {preview.eligibleCount > habits.length && <p className="text-xs text-text-secondary">Showing {habits.length} of {preview.eligibleCount} habits.</p>}
+        {mutation.error && <p role="alert" className="text-sm text-danger">{mutation.error}</p>}
+        {refreshError && <LoadError message={refreshError} onRetry={reload} />}
+    </div>;
+}
+
+export function OpenGoalsPreview() {
+    const { summary } = useDashboardSnapshot();
+    const section = summary.data?.goalsHabits;
+    return <PreviewCard title="Open Goals" href={goalsPath} label="View All Goals">
+        {section?.ok ? <>
+            {section.data.openGoals.length ? <ul className="divide-y divide-border-subtle" aria-label="Open goal preview">
+                {section.data.openGoals.map((goal) => <li key={goal.id} className="min-w-0">
+                    <Link href={goalPath(goal.id)} className="block min-h-11 min-w-0 space-y-2 rounded-sm py-2.5 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-primary">
+                        <GoalIdentity goal={goal} title={goal.title} />
+                        <div className="flex flex-wrap items-center gap-2"><GoalBadge status={goal.status} />
+                            {goal.targetDate && <GoalTargetDate date={goal.targetDate} />}</div>
+                        {goal.trackingType === "MEASURABLE" && <p className="wrap-anywhere text-xs tabular-nums text-text-secondary">{goal.currentValue} / {goal.targetValue} {goal.unit}</p>}
+                        {goal.milestones && <p className="text-xs tabular-nums text-text-secondary">{goal.milestones.completed} / {goal.milestones.total} milestones</p>}
+                        <GoalProgress progress={goal.progress} />
+                    </Link>
+                </li>)}
+            </ul> : <p className="text-sm text-text-secondary">No open goals yet.</p>}
+            {summary.error && <LoadError message={summary.error} onRetry={summary.retry} />}
+        </> : <PreviewState title="open goals" error={summary.error ?? (section?.ok === false ? section.message : undefined)} retry={summary.retry} />}
+    </PreviewCard>;
+}
+
+export function CareerSnapshot() {
+    const { summary } = useDashboardSnapshot();
+    const section = summary.data?.career;
+    return <PreviewCard title="Career Snapshot" href="/career" label="Open Career">
+        {section?.ok ? <div className="space-y-2">
+            <dl className="grid grid-cols-2 gap-2">
+                <div className="min-w-0"><dt className="text-xs text-text-secondary">Active applications</dt>
+                    <dd className="wrap-anywhere text-lg font-semibold tabular-nums">{section.data.activeApplicationCount}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-text-secondary">Submitted in previous 7 days</dt>
+                    <dd className="wrap-anywhere text-lg font-semibold tabular-nums">{section.data.submittedPreviousSevenDays}</dd></div>
+            </dl>
+            <div className="border-t border-border-subtle pt-2">
+                <h3 className="text-xs font-medium text-text-secondary">Recently updated</h3>
+                {section.data.recentApplications.length ? <ul className="divide-y divide-border-subtle">
+                    {section.data.recentApplications.map(({ id, company, role, status }) => <li key={id}>
+                        <Link href={careerApplicationPath(id)} className="group flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-primary">
+                            <div className="min-w-0 flex-1 basis-28"><p className="wrap-anywhere text-sm font-medium group-hover:text-primary">{company}</p>
+                                <p className="wrap-anywhere text-xs text-text-secondary">{role}</p></div>
+                            <ApplicationStatus status={status} />
+                        </Link>
+                    </li>)}
+                </ul> : <p className="pt-2 text-sm text-text-secondary">No recent applications.</p>}
+            </div>
+            {summary.error && <LoadError message={summary.error} onRetry={summary.retry} />}
+        </div> : <PreviewState title="Career snapshot" error={summary.error ?? (section?.ok === false ? section.message : undefined)} retry={summary.retry} />}
+    </PreviewCard>;
+}

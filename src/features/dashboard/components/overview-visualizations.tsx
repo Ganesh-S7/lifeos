@@ -3,7 +3,7 @@
 import { ChartPanel, ChartSwitcher } from "@/components/ui/chart-switcher";
 import { IncomeExpensesChart, WeightTrendChart } from "./overview-analysis";
 import { SpendingOverview } from "./spending-overview";
-import { GoalsOverview } from "./goals-overview";
+import { CareerSnapshot, OpenGoalsPreview } from "./dashboard-previews";
 
 export function OverviewVisualizations() {
   return (
@@ -23,11 +23,14 @@ export function OverviewVisualizations() {
           <WeightTrendChart />
         </ChartPanel>
       </div>
-      <div className="contents md:grid md:gap-4 xl:grid-cols-[1.35fr_1fr]">
-        <ChartPanel value="spending">
-          <SpendingOverview />
-        </ChartPanel>
-        <GoalsOverview />
+      <div className="contents md:block md:@container">
+        <div className="contents md:grid md:min-w-0 md:grid-cols-2 md:gap-4 @min-[960px]:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)]">
+          <ChartPanel value="spending">
+            <div className="min-w-0 md:col-span-2 @min-[960px]:col-span-1"><SpendingOverview /></div>
+          </ChartPanel>
+          <OpenGoalsPreview />
+          <CareerSnapshot />
+        </div>
       </div>
     </ChartSwitcher>
   );

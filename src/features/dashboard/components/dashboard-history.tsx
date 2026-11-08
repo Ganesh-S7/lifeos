@@ -1,0 +1,107 @@
+"use client";
+
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { authClient } from "@/lib/auth-client";
+import { compareValues } from "@/features/finance/utils/finance-comparisons";
+import type { DashboardWidgets } from "../server/dashboard-widgets";
+import type { DashboardSummary } from "../server/dashboard-summary";
+import { DashboardHeader } from "./dashboard-header";
+
+type Widget = keyof DashboardWidgets;
+type Module = "finance" | "health";
+
+function useDashboardResource<T>(path: string, owner: string | undefined, version: number, enabled = true) {
+    const [retryVersion, setRetryVersion] = useState(0);
+    const [state, setState] = useState<{ data?: T; error?: string; revision: string }>();
+    const revision = `${version}:${retryVersion}`;
+
+    useEffect(() => {
+        if (!owner || !enabled) return;
+        const controller = new AbortController();
+        const url = new URL(path, window.location.origin);
+        url.searchParams.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+        async function read() {
+            try {
+                const response = await fetch(url.pathname + url.search, {
+                    credentials: "same-origin", cache: "no-store", signal: controller.signal,
+                });
+                if (!response.ok) throw new Error("Widget request failed.");
+                const data: T = await response.json();
+                if (!controller.signal.aborted) setState({ data, revision });
+            } catch {
+                if (!controller.signal.aborted) setState((previous) => ({ data: previous?.data, error: "Unable to load this widget. Please try again.", revision }));
+            }
+        }
+        void read();
+        return () => controller.abort();
+    }, [owner, enabled, path, revision]);
+
+    return {
+        data: state?.data, error: state?.revision === revision ? state.error : undefined,
+        refreshing: Boolean(state?.data !== undefined && state.revision !== revision),
+        retry: () => setRetryVersion((value) => value + 1),
+    };
+}
+
+function useWidgetResource<K extends Widget>(widget: K, owner: string | undefined, version: number, enabled = true) {
+    return useDashboardResource<DashboardWidgets[K]>(`/api/dashboard/widgets?widget=${widget}`, owner, version, enabled);
+}
+
+const HistoryContext = createContext<{
+    owner?: string;
+    versions: Record<Module, number>;
+    finance: ReturnType<typeof useWidgetResource<"finance">>;
+    measurements: ReturnType<typeof useWidgetResource<"measurements">>;
+    summary: ReturnType<typeof useDashboardResource<DashboardSummary>>;
+} | null>(null);
+
+export function DashboardHistory({ children }: { children: ReactNode }) {
+    const { data: session, isPending } = authClient.useSession();
+    const owner = isPending ? undefined : session?.user.id;
+    return <HistoryProvider key={owner ?? "signed-out"} owner={owner}>{children}</HistoryProvider>;
+}
+
+function HistoryProvider({ owner, children }: { owner?: string; children: ReactNode }) {
+    const [versions, setVersions] = useState({ finance: 0, health: 0 });
+    const finance = useWidgetResource("finance", owner, versions.finance);
+    const measurements = useWidgetResource("measurements", owner, versions.health);
+    const summary = useDashboardResource<DashboardSummary>("/api/dashboard", owner, 0);
+    return <HistoryContext.Provider value={{ owner, versions, finance, measurements, summary }}>
+        <DashboardHeader onQuickAddSaved={(module) => setVersions((current) => ({ ...current, [module]: current[module] + 1 }))} />
+        {children}
+    </HistoryContext.Provider>;
+}
+
+export function useDashboardSnapshot() {
+    const context = useContext(HistoryContext);
+    if (!context) throw new Error("Dashboard widgets require the dashboard provider.");
+    return context;
+}
+
+export function useDashboardWidget<K extends Exclude<Widget, "finance" | "measurements">>(widget: K, module: Module, lazy = false) {
+    const { owner, versions } = useDashboardSnapshot();
+    const anchor = useRef<HTMLDivElement>(null);
+    const [nearViewport, setNearViewport] = useState(!lazy);
+
+    useEffect(() => {
+        if (nearViewport || !anchor.current) return;
+        if (typeof IntersectionObserver === "undefined") {
+            const timer = window.setTimeout(() => setNearViewport(true), 0);
+            return () => window.clearTimeout(timer);
+        }
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                observer.disconnect();
+                setNearViewport(true);
+            }
+        }, { rootMargin: "160px 0px" });
+        observer.observe(anchor.current);
+        return () => observer.disconnect();
+    }, [nearViewport]);
+
+    return { ...useWidgetResource(widget, owner, versions[module], nearViewport), anchor };
+}
+
+export function financeDashboardComparison(data: DashboardWidgets["finance"] | undefined, key: "expenses" | "netCashFlow") {
+    return compareValues(Number(data?.monthToDate[key] ?? 0), data ? Number(data.comparison.previous[key]) : null, key === "expenses");
+}

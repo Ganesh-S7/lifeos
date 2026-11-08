@@ -24,24 +24,34 @@ function localDateValue(date: Date) {
     return `${year}-${month}-${day}`;
 }
 
-export function equivalentElapsedPeriods(today: Date) {
-    const year = today.getFullYear();
-    const monthIndex = today.getMonth();
-    const priorMonthLastDay = new Date(year, monthIndex, 0).getDate();
-    const previousEndDay = Math.min(today.getDate(), priorMonthLastDay);
+export const cashFlowTransactionTypes = ["income", "expense"] as const;
+const [incomeType, expenseType] = cashFlowTransactionTypes;
 
+export function equivalentElapsedCalendarPeriods(today: string) {
+    // UTC here is only used to do arithmetic on calendar dates.
+    const currentStart = `${today.slice(0, 7)}-01`;
+    const previousEnd = new Date(`${currentStart}T00:00:00.000Z`);
+    previousEnd.setUTCDate(0);
+    const previousMonth = previousEnd.toISOString().slice(0, 7);
+    previousEnd.setUTCDate(Math.min(Number(today.slice(8)), previousEnd.getUTCDate()));
     return {
-        currentStart: localDateValue(new Date(year, monthIndex, 1)),
-        currentEnd: localDateValue(today),
-        previousStart: localDateValue(new Date(year, monthIndex - 1, 1)),
-        previousEnd: localDateValue(new Date(year, monthIndex - 1, previousEndDay)),
+        currentStart,
+        currentEnd: today,
+        previousStart: `${previousMonth}-01`,
+        previousEnd: previousEnd.toISOString().slice(0, 10),
+    };
+}
+
+export function equivalentElapsedPeriods(today: Date) {
+    return {
+        ...equivalentElapsedCalendarPeriods(localDateValue(today)),
         /** Local midnight starting this month, expressed as a UTC timestamp. */
-        previousMonthEndCutoff: new Date(year, monthIndex, 1).toISOString(),
+        previousMonthEndCutoff: new Date(today.getFullYear(), today.getMonth(), 1).toISOString(),
     };
 }
 
 export function activityInPeriod(
-    transactions: FinanceTransaction[],
+    transactions: Pick<FinanceTransaction, "date" | "type" | "amount">[],
     start: string,
     end: string,
 ) {
@@ -49,8 +59,8 @@ export function activityInPeriod(
     let expenses = 0;
     for (const transaction of transactions) {
         if (transaction.date < start || transaction.date > end) continue;
-        if (transaction.type === "income") income += transaction.amount;
-        if (transaction.type === "expense") expenses += transaction.amount;
+        if (transaction.type === incomeType) income += transaction.amount;
+        if (transaction.type === expenseType) expenses += transaction.amount;
     }
     const netCashFlow = income - expenses;
     return {

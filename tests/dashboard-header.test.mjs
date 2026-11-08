@@ -31,6 +31,7 @@ registerHooks({
                 source = "export function QuickAdd() { return null; }";
             } else if (specifier === "react") {
                 source = `import { useSyncExternalStore as realHook } from 'react';
+                    export { useState } from 'react';
                     export function useSyncExternalStore(subscribe, snapshot, serverSnapshot) {
                         return ${ref}.client ? snapshot() : realHook(subscribe, snapshot, serverSnapshot);
                     }`;

@@ -46,7 +46,8 @@ const sorts = {
     "title-asc": [{ title: "asc" }, { id: "asc" }],
 } satisfies Record<string, Prisma.GoalOrderByWithRelationInput[]>;
 
-export async function listGoals(client: Pick<PrismaClient, "goal" | "goalMilestone">, userId: string, query: z.output<typeof goalListSchema>) {
+export async function listGoals(client: Pick<PrismaClient, "goal" | "goalMilestone">, userId: string, query: z.output<typeof goalListSchema>,
+    { includeMilestoneCounts = false } = {}) {
     const statuses = query.view === "ACTIVE" ? openGoalStatuses : closed;
     const rows = await client.goal.findMany({
         where: { userId, AND: [
@@ -74,6 +75,7 @@ export async function listGoals(client: Pick<PrismaClient, "goal" | "goalMilesto
             return { ...goal, progress: goalProgress(goal, counts.get(row.id)) };
         }),
         hasMore: rows.length > query.limit,
+        ...(includeMilestoneCounts ? { milestoneCounts: Object.fromEntries(counts) } : {}),
     };
 }
 

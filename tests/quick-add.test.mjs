@@ -1,4 +1,5 @@
 import "./helpers/register-typescript.mjs";
+import { dashboardWidgetStub } from "./helpers/dashboard-widget-stub.mjs";
 import assert from "node:assert/strict";
 import test, { after, beforeEach } from "node:test";
 import { registerHooks } from "node:module";
@@ -68,12 +69,13 @@ const uiNames = [
     "LoadError", "Skeleton", "SkeletonRegion", "Card", "InfoTooltip",
 ];
 const stubs = {
+    "./dashboard-history": dashboardWidgetStub(`${ref}.finance.getSnapshot()`),
     "@/features/finance/store/finance-store": `
-        export function useFinance() { return { ...${ref}.finance.getSnapshot(), retry: ${ref}.retryFinance }; }
+        export function useFinance() { ${ref}.reads.finance++; return { ...${ref}.finance.getSnapshot(), retry: ${ref}.retryFinance }; }
         export const financeActions = { saveTransaction: (input) => ${ref}.finance.actions.saveTransaction(input) };
     `,
     "@/features/health/store/health-store": `
-        export function useHealthHydration() {}
+        export function useHealthHydration() { ${ref}.reads.health++; }
         export function useHealthStore(selector) {
             const state = ${ref}.health.getState();
             return selector ? selector(state) : state;
@@ -159,7 +161,11 @@ function render(Component, props = {}) {
     if (!frames.has(Component)) frames.set(Component, { values: [], index: 0 });
     frame = frames.get(Component);
     frame.index = 0;
-    return Component(props);
+    if (Component !== QuickAdd) return Component(props);
+    const tree = Component({ selection: boundary.selection, onSelect: (selection) => { boundary.selection = selection; },
+        onSaved: () => { boundary.refreshes++; }, ...props });
+    const workflow = nodes(tree).find((node) => ["FinanceQuickAdd", "HealthQuickAdd"].includes(node.type.name));
+    return workflow ? React.createElement(React.Fragment, null, tree, render(workflow.type, workflow.props)) : tree;
 }
 function nodes(tree) {
     if (Array.isArray(tree)) return tree.flatMap(nodes);
@@ -174,7 +180,7 @@ function find(tree, name) {
     return found;
 }
 const text = (node) => renderToStaticMarkup(node);
-const content = () => render(QuickAdd).type;
+const content = () => QuickAdd;
 function select(Component, label) {
     const menu = render(Component);
     const item = nodes(menu).find((node) => node.type.name === "DropdownMenuItem" && text(node).includes(label));
@@ -187,6 +193,9 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 beforeEach(async () => {
     frames.clear();
+    boundary.selection = null;
+    boundary.refreshes = 0;
+    boundary.reads = { finance: 0, health: 0 };
     boundary.feedback = [];
     boundary.reject = null;
     boundary.block = null;
@@ -260,15 +269,24 @@ test("actions reuse the existing forms; cancel, Escape/close and reopening clear
     }
 });
 
-test("unready data disables the relevant actions; failures offer retry without raw errors", () => {
+test("module reads begin only after selecting that module; failures offer retry without raw errors", () => {
     boundary.finance = { getSnapshot: () => ({ data: emptyFinanceData(), ready: false, loadError: "PRIVATE_ERROR" }) };
     useHealthStore.setState({ ready: false, loadError: "PRIVATE_ERROR" });
-    const tree = render(content());
+    const Component = content();
+    const tree = render(Component);
     const items = nodes(tree).filter((node) => node.type.name === "DropdownMenuItem");
-    assert.equal(items.filter((node) => node.props.disabled).length, 3);
-    assert.doesNotMatch(text(tree), /PRIVATE_ERROR/);
-    items.find((node) => text(node).includes("Retry Finance")).props.onSelect();
+    assert.equal(items.filter((node) => node.props.disabled).length, 0);
+    assert.deepEqual(boundary.reads, { finance: 0, health: 0 });
+    const financeLoading = find(select(Component, "Add Income"), "QuickAddLoading");
+    assert.deepEqual(boundary.reads, { finance: 1, health: 0 });
+    const financeError = find(render(financeLoading.type, financeLoading.props), "LoadError");
+    assert.doesNotMatch(financeError.props.message, /PRIVATE_ERROR/);
+    financeError.props.onRetry();
     assert.equal(boundary.retries, 1);
+    financeLoading.props.close();
+    const healthLoading = find(select(Component, "Log Health"), "QuickAddLoading");
+    assert.deepEqual(boundary.reads, { finance: 1, health: 1 });
+    assert.doesNotMatch(healthLoading.props.error, /PRIVATE_ERROR/);
 });
 
 test("missing accounts explain the prerequisite and link to Finance instead of opening an invalid form", () => {
@@ -304,6 +322,7 @@ test("income and expense save through the real shared store, update Overview and
     assert.equal(boundary.calls[1].type, "expense");
     assert.equal(boundary.calls[1].accountId, "bank");
     assert.deepEqual(boundary.feedback.at(-1), ["success", "Expense saved."]);
+    assert.equal(boundary.refreshes, 2);
     const html = text(React.createElement(OverviewStats));
     assert.match(html, /525/);
     assert.match(html, /75/);
@@ -390,6 +409,7 @@ test("Health reuses validation, prevents duplicates, updates Overview activity a
     release();
     await first;
     assert.deepEqual(boundary.feedback, [["success", "Health log saved."]]);
+    assert.equal(boundary.refreshes, 1);
     assert.equal(nodes(render(Component)).some((node) => node.type === HealthLogDialog), false);
     assert.match(text(React.createElement(RecentActivity)), /Steps: 3,210/);
     useHealthStore.getState().resetForSignedOut();
@@ -413,12 +433,10 @@ test("Health API failure retains the dialog, reports failure and releases the su
     assert.deepEqual(useHealthStore.getState().logs, []);
 });
 
-test("Quick Add uses shared theme primitives and resets dialog identity on user changes", () => {
+test("Quick Add uses shared theme primitives and dashboard identity is scoped to the owner", () => {
     const source = readFileSync(new URL("features/dashboard/components/quick-add.tsx", root), "utf8");
     assert.doesNotMatch(source, /#[0-9a-f]{6}|bg-white|text-black|dark:/i);
     assert.match(source, /DropdownMenuTrigger asChild/);
-    assert.match(source, /text-text-secondary/);
-    assert.equal(render(QuickAdd).key, "user");
-    boundary.finance = { getSnapshot: () => ({ userId: "different-user" }) };
-    assert.equal(render(QuickAdd).key, "different-user");
+    const header = readFileSync(new URL("features/dashboard/components/dashboard-header.tsx", root), "utf8");
+    assert.match(header, /<HeaderQuickAdd key=\{owner \?\? "signed-out"\}/);
 });

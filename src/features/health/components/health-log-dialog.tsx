@@ -39,6 +39,7 @@ import {
 interface HealthLogDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    onSaved?: () => void;
     editLog?: HealthLog | null;
 }
 
@@ -116,6 +117,7 @@ function getDefaultValues(
 export function HealthLogDialog({
     open,
     onOpenChange,
+    onSaved,
     editLog,
 }: HealthLogDialogProps) {
     const saving = useRef(false);
@@ -291,6 +293,7 @@ export function HealthLogDialog({
                         : "Health log saved.",
                 );
                 saving.current = false;
+                onSaved?.();
                 handleDialogOpenChange(false);
             } catch (cause) {
                 notify.error("Unable to save your health log.", {

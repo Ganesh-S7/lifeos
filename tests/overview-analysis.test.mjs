@@ -1,4 +1,5 @@
 import "./helpers/register-typescript.mjs";
+import { dashboardWidgetStub } from "./helpers/dashboard-widget-stub.mjs";
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import { registerHooks } from "node:module";
@@ -26,6 +27,7 @@ const chartNames = [
     "ResponsiveContainer", "Tooltip", "XAxis", "YAxis", "Pie", "PieChart",
 ];
 const stubs = {
+    "./dashboard-history": dashboardWidgetStub(`${ref}.finance`),
     "@/features/finance/store/finance-store": `export function useFinance() { return ${ref}.finance; }`,
     "@/lib/auth-client": `export const authClient = { useSession() { return ${ref}.session; } };`,
     "@/features/health/store/health-store": `

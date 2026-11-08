@@ -247,6 +247,8 @@ test("phone bottom navigation reuses routes, marks Finance on expense pages and 
         assert.match(html, /aria-label="Primary navigation"/);
         assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
         assert.ok(html.includes(`href="${active}" aria-current="page"`));
+        assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href), ["/finance", "/health", "/dashboard", "/career", "/goals-habits"]);
+        assert.deepEqual(sidebarNavigation.map(({ href }) => href), ["/dashboard", "/finance", "/health", "/career", "/goals-habits"]);
         for (const item of sidebarNavigation) assert.ok(html.includes(`href="${item.href}"`));
         assert.ok(html.includes("pb-[env(safe-area-inset-bottom)]"));
         assert.match(html, /md:hidden/);

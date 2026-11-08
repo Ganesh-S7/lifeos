@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import {
     Bar,
@@ -16,13 +16,10 @@ import {
 } from "recharts";
 import { Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
-import { useFinance } from "@/features/finance/store/finance-store";
-import { buildFinanceChartData } from "@/features/finance/utils/finance-chart-data";
-import { getWeightTrend } from "@/features/health/utils/health-calculations";
 import { formatHealthNumber } from "@/features/health/utils/health-formatters";
 import { formatCurrency } from "@/lib/utils/currency";
 import { formatDateDisplay, parseDateValue } from "@/lib/utils/date";
-import { useDashboardHealth } from "../hooks/use-dashboard-health";
+import { useDashboardWidget } from "./dashboard-history";
 
 const axis = { fill: "var(--text-secondary)", fontSize: 11 };
 const tooltipStyle = {
@@ -40,12 +37,14 @@ function AnalysisCard({
     description,
     href,
     linkLabel,
+    anchor,
     children,
 }: {
     title: string;
     description: string;
     href: string;
     linkLabel: string;
+    anchor: Ref<HTMLDivElement>;
     children: ReactNode;
 }) {
     const titleId = useId();
@@ -61,15 +60,14 @@ function AnalysisCard({
                     {linkLabel}
                 </Link>
             </div>
-            <div className="mt-5 space-y-3">{children}</div>
+            <div ref={anchor} className="mt-5 space-y-3">{children}</div>
         </Card>
     );
 }
 
 export function IncomeExpensesChart() {
-    const { data, ready, loadError, refreshError, refreshing, retry } = useFinance();
-    const points = ready ? buildFinanceChartData(data) : [];
-    const hasActivity = points.some((point) => point.income > 0 || point.expenses > 0);
+    const { data: points, error, refreshing, retry, anchor } = useDashboardWidget("financeTrend", "finance", true);
+    const hasActivity = points?.some((point) => point.income > 0 || point.expenses > 0);
 
     return (
         <AnalysisCard
@@ -77,9 +75,10 @@ export function IncomeExpensesChart() {
             description="Last six months · current month through today · INR"
             href="/finance"
             linkLabel="View Finance"
+            anchor={anchor}
         >
-            {!ready ? (
-                loadError ? (
+            {!points ? (
+                error ? (
                     <LoadError message="Unable to load your financial activity. Please try again." onRetry={retry} />
                 ) : (
                     <SkeletonRegion label="Loading monthly income and expenses">
@@ -89,7 +88,7 @@ export function IncomeExpensesChart() {
             ) : (
                 <>
                     <FinanceRefreshNotice
-                        message={refreshError ? "Your saved data is shown. Finance could not refresh. Please try again." : ""}
+                        message={error ? "Your saved data is shown. Finance could not refresh. Please try again." : ""}
                         refreshing={refreshing}
                         onRetry={retry}
                     />
@@ -180,11 +179,7 @@ export function IncomeExpensesChart() {
 }
 
 export function WeightTrendChart() {
-    const { logs, ready, failed, retry } = useDashboardHealth();
-    const now = new Date();
-    const measurements = ready
-        ? getWeightTrend(logs, now, 90).filter((point) => Number.isFinite(point.weightKg) && point.weightKg > 0)
-        : [];
+    const { data: measurements, error, retry, anchor } = useDashboardWidget("weightTrend", "health", true);
 
     return (
         <AnalysisCard
@@ -192,9 +187,10 @@ export function WeightTrendChart() {
             description="Last 90 days · recorded body weight in kg"
             href="/health"
             linkLabel="View Health"
+            anchor={anchor}
         >
-            {!ready ? (
-                failed ? (
+            {!measurements || error ? (
+                error ? (
                     <LoadError message="Unable to load your weight measurements. Please try again." onRetry={retry} />
                 ) : (
                     <SkeletonRegion label="Loading weight measurements">

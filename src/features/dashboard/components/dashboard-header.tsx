@@ -1,16 +1,22 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { authClient } from "@/lib/auth-client";
 import {
     getDashboardClockSnapshot,
     getServerDashboardClockSnapshot,
     subscribeDashboardClock,
 } from "../utils/dashboard-clock";
-import { QuickAdd } from "./quick-add";
+import { QuickAdd, type QuickAddSelection } from "./quick-add";
 
-export function DashboardHeader() {
-    const { data: session } = authClient.useSession();
+function HeaderQuickAdd({ disabled, onSaved }: { disabled: boolean; onSaved?: (module: "finance" | "health") => void }) {
+    const [selection, setSelection] = useState<QuickAddSelection | null>(null);
+    return <QuickAdd selection={selection} onSelect={setSelection} onSaved={onSaved} disabled={disabled} />;
+}
+
+export function DashboardHeader({ onQuickAddSaved }: { onQuickAddSaved?: (module: "finance" | "health") => void }) {
+    const { data: session, isPending } = authClient.useSession();
+    const owner = isPending ? undefined : session?.user.id;
     const clock = useSyncExternalStore(
         subscribeDashboardClock,
         getDashboardClockSnapshot,
@@ -35,7 +41,7 @@ export function DashboardHeader() {
                 </p>
             </div>
 
-            <QuickAdd />
+            <HeaderQuickAdd key={owner ?? "signed-out"} disabled={!owner} onSaved={onQuickAddSaved} />
         </section>
     );
 }

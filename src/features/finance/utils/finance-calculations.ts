@@ -38,7 +38,7 @@ export function financialSnapshot(data: FinanceData) {
     return { bank, investments, debt, netWorth: bank + investments - debt };
 }
 
-export function monthlyActivity(transactions: FinanceTransaction[], month: string) {
+export function monthlyActivity(transactions: Pick<FinanceTransaction, "date" | "type" | "amount">[], month: string) {
     const current = transactions.filter((transaction) => transaction.date.startsWith(month));
     const income = current.filter((transaction) => transaction.type === "income")
         .reduce((sum, transaction) => sum + transaction.amount, 0);
@@ -48,7 +48,7 @@ export function monthlyActivity(transactions: FinanceTransaction[], month: strin
     return { income, expenses, netCashFlow, savingsRate: income > 0 ? netCashFlow / income * 100 : null };
 }
 
-export function categorySpending(transactions: FinanceTransaction[], month: string) {
+export function categorySpending(transactions: Pick<FinanceTransaction, "date" | "type" | "amount" | "category">[], month: string) {
     const totals = new Map<string, number>();
     for (const transaction of transactions) {
         if (transaction.type !== "expense" || !transaction.date.startsWith(month)) continue;

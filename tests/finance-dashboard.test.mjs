@@ -1,4 +1,5 @@
 import "./helpers/register-typescript.mjs";
+import { dashboardWidgetStub } from "./helpers/dashboard-widget-stub.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
@@ -15,6 +16,7 @@ globalThis[Symbol.for(key)] = boundary;
 const ref = `globalThis[Symbol.for(${JSON.stringify(key)})]`;
 const root = new URL("../src/", import.meta.url);
 const stubs = {
+    "./dashboard-history": dashboardWidgetStub(`${ref}.state`),
     "@/features/finance/store/finance-store": `export function useFinance() { return ${ref}.state; }`,
     "@/lib/auth-client": `export const authClient = {
         useSession() { return { data: { user: { id: 'finance-render-user' } }, isPending: false }; }
@@ -78,7 +80,6 @@ registerHooks({
 });
 const { OverviewStats } = await import("../src/features/dashboard/components/overview-stats.tsx");
 const { SpendingOverview } = await import("../src/features/dashboard/components/spending-overview.tsx");
-const { GoalsOverview } = await import("../src/features/dashboard/components/goals-overview.tsx");
 const { FinanceCharts } = await import("../src/features/finance/components/overview/finance-charts.tsx");
 const { formatCurrency } = await import("../src/lib/utils/currency.ts");
 const { formatDateValue } = await import("../src/lib/utils/date.ts");
@@ -110,13 +111,10 @@ test("dashboard financial widgets render shared recorded totals, not the old moc
     assert.doesNotMatch(spending, /16,240|8\.4%|4,200|3,940/);
 });
 
-test("empty dashboard shows real zero totals, no expense categories and no invented goal", () => {
+test("empty Finance widgets show real zero totals and no expense categories", () => {
     state();
     assert.ok(render(OverviewStats).includes(formatCurrency(0)));
     assert.match(render(SpendingOverview), /No expenses recorded this month yet/);
-    const goal = render(GoalsOverview);
-    assert.match(goal, /No goal balance is available/);
-    assert.doesNotMatch(goal, /1,24,000|2,00,000|62%|76,000/);
 });
 
 test("dashboard keeps loading, initial failure, and recoverable background error states distinct", () => {

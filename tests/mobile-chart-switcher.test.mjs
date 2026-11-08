@@ -97,5 +97,8 @@ test("phone metric grids and progress use two columns while desktop charts retai
   assert.match(logs, /summary\.map/);
   assert.match(logs, /onEdit\(log\)/);
   assert.match(logs, /onDelete\(log\)/);
-  assert.match(read("features/dashboard/components/overview-visualizations.tsx"), /xl:grid-cols-\[1.35fr_1fr\]/);
+  const overview = read("features/dashboard/components/overview-visualizations.tsx");
+  assert.match(overview, /xl:grid-cols-2/);
+  assert.match(overview, /md:grid-cols-2.*@min-\[960px\]:grid-cols-\[minmax\(0,4fr\)_minmax\(0,3fr\)_minmax\(0,3fr\)\]/);
+  assert.match(overview, /<SpendingOverview \/>.*<OpenGoalsPreview \/>.*<CareerSnapshot \/>/s);
 });
