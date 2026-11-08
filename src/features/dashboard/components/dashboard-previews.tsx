@@ -58,12 +58,12 @@ function HabitCheckIns({ today, preview, refreshing, refreshError, reload }: {
     const habits = [...take(pending, pendingSlots), ...take(completed, 4 - pendingSlots)];
     const locked = mutation.pending || refreshing || Boolean(refreshError);
 
-    return <div aria-busy={mutation.pending || refreshing} className="space-y-2">
+    return <div aria-busy={mutation.pending || refreshing} className="space-y-1">
         <p aria-live="polite" className="text-xs text-text-secondary">
             <strong className="font-semibold text-text-primary">{preview.completedCount} of {preview.eligibleCount} complete</strong> · {preview.pendingCount} pending
         </p>
         {habits.length ? <ul aria-label="Today’s habit preview" className="divide-y divide-border-subtle">
-            {habits.map((habit) => <li key={habit.id} className="flex min-w-0 items-center gap-2.5 py-1">
+            {habits.map((habit) => <li key={habit.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-2">
                 <Button variant="outline" role="checkbox" aria-label={`${habit.name} completed today`} aria-checked={habit.completed}
                     aria-disabled={locked} className="size-11 min-h-11 shrink-0 p-0 aria-disabled:opacity-60"
                     onClick={() => {
@@ -75,10 +75,12 @@ function HabitCheckIns({ today, preview, refreshing, refreshError, reload }: {
                     }}>
                     {habit.completed && <Check aria-hidden="true" className="size-4 text-success" />}
                 </Button>
-                <div className="min-w-0 flex-1">
-                    <Link href={habitPath(habit.id)} className="inline-flex min-h-11 items-center wrap-anywhere rounded-sm text-sm font-medium text-text-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{habit.name}</Link>
-                    {habit.weekly && <p className="-mt-1 pb-1 text-xs text-text-secondary">{habit.weekly.actual} of {habit.weekly.target} this week{habit.weekly.targetAchieved ? " · Target achieved" : ""}</p>}
-                </div>
+                <Link href={habitPath(habit.id)} aria-label={habit.name} className="group flex min-h-11 min-w-0 flex-col justify-center gap-0.5 rounded-sm wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary">
+                    <span className="text-sm leading-5 font-medium text-text-primary group-hover:text-primary">{habit.name}</span>
+                    <span className="text-xs leading-4 text-text-secondary">
+                        {habit.weekly ? <>{habit.weekly.actual}/{habit.weekly.target} this week{habit.weekly.targetAchieved ? " · Target achieved" : ""}</> : "Scheduled today"}
+                    </span>
+                </Link>
             </li>)}
         </ul> : <p className="text-sm text-text-secondary">No habits scheduled for today.</p>}
         {preview.eligibleCount > habits.length && <p className="text-xs text-text-secondary">Showing {habits.length} of {preview.eligibleCount} habits.</p>}
@@ -94,9 +96,9 @@ export function OpenGoalsPreview() {
         {section?.ok ? <>
             {section.data.openGoals.length ? <ul className="divide-y divide-border-subtle" aria-label="Open goal preview">
                 {section.data.openGoals.map((goal) => <li key={goal.id} className="min-w-0">
-                    <Link href={goalPath(goal.id)} className="block min-h-11 min-w-0 space-y-2 rounded-sm py-2.5 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-primary">
+                    <Link href={goalPath(goal.id)} className="block min-h-11 min-w-0 space-y-1.5 rounded-sm py-3 hover:bg-surface-hover/50 focus-visible:outline-2 focus-visible:outline-primary [&>div:first-child]:items-start">
                         <GoalIdentity goal={goal} title={goal.title} />
-                        <div className="flex flex-wrap items-center gap-2"><GoalBadge status={goal.status} />
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><GoalBadge status={goal.status} />
                             {goal.targetDate && <GoalTargetDate date={goal.targetDate} />}</div>
                         {goal.trackingType === "MEASURABLE" && <p className="wrap-anywhere text-xs tabular-nums text-text-secondary">{goal.currentValue} / {goal.targetValue} {goal.unit}</p>}
                         {goal.milestones && <p className="text-xs tabular-nums text-text-secondary">{goal.milestones.completed} / {goal.milestones.total} milestones</p>}
@@ -113,19 +115,19 @@ export function CareerSnapshot() {
     const { summary } = useDashboardSnapshot();
     const section = summary.data?.career;
     return <PreviewCard title="Career Snapshot" href="/career" label="Open Career">
-        {section?.ok ? <div className="space-y-2">
-            <dl className="grid grid-cols-2 gap-2">
+        {section?.ok ? <div className="space-y-3">
+            <dl className="grid grid-cols-2 gap-x-3">
                 <div className="min-w-0"><dt className="text-xs text-text-secondary">Active applications</dt>
-                    <dd className="wrap-anywhere text-lg font-semibold tabular-nums">{section.data.activeApplicationCount}</dd></div>
+                    <dd className="mt-1 wrap-anywhere text-lg leading-6 font-semibold tabular-nums">{section.data.activeApplicationCount}</dd></div>
                 <div className="min-w-0"><dt className="text-xs text-text-secondary">Submitted in previous 7 days</dt>
-                    <dd className="wrap-anywhere text-lg font-semibold tabular-nums">{section.data.submittedPreviousSevenDays}</dd></div>
+                    <dd className="mt-1 wrap-anywhere text-lg leading-6 font-semibold tabular-nums">{section.data.submittedPreviousSevenDays}</dd></div>
             </dl>
-            <div className="border-t border-border-subtle pt-2">
+            <div className="border-t border-border-subtle pt-3">
                 <h3 className="text-xs font-medium text-text-secondary">Recently updated</h3>
                 {section.data.recentApplications.length ? <ul className="divide-y divide-border-subtle">
                     {section.data.recentApplications.map(({ id, company, role, status }) => <li key={id}>
-                        <Link href={careerApplicationPath(id)} className="group flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-primary">
-                            <div className="min-w-0 flex-1 basis-28"><p className="wrap-anywhere text-sm font-medium group-hover:text-primary">{company}</p>
+                        <Link href={careerApplicationPath(id)} className="group flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-primary">
+                            <div className="min-w-0 flex-1 basis-28 space-y-0.5"><p className="wrap-anywhere text-sm font-medium group-hover:text-primary">{company}</p>
                                 <p className="wrap-anywhere text-xs text-text-secondary">{role}</p></div>
                             <ApplicationStatus status={status} />
                         </Link>

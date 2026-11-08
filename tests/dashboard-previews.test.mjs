@@ -78,8 +78,17 @@ test("today’s habits show four rows, pending first, with exact counts and deta
     const html = render(TodayHabitsPreview);
     assert.match(html, /2 of 9 complete.*7 pending.*Showing 4 of 9 habits/);
     assert.deepEqual([...html.matchAll(/aria-label="Habit ([A-Z]) completed today"/g)].map(([, id]) => id), ["B", "C", "D", "A"]);
-    assert.match(html, /href="\/goals-habits\/habits\/B".*0 of 2 this week/);
+    assert.match(html, /href="\/goals-habits\/habits\/B".*0\/2 this week/);
     assert.match(html, /href="\/goals-habits\/habits"[^>]*>View All Habits/);
+});
+
+test("today’s habit rows always show schedule or weekly metadata beside a separate checkbox", () => {
+    const habits = boundary.state.summary.data.goalsHabits.data.todayHabits.habits;
+    habits[1].weekly = null;
+    habits[0].weekly.targetAchieved = true;
+    const html = render(TodayHabitsPreview);
+    assert.match(html, /<button[^>]*aria-label="Habit B completed today"[^>]*>.*?<\/button><a[^>]*aria-label="Habit B"[^>]*>.*?Scheduled today.*?<\/a>/);
+    assert.match(html, /1\/2 this week · Target achieved/);
 });
 
 test("inline check-in and undo use the existing endpoint and keep the changed habit in the preview", async (t) => {

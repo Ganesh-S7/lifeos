@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ReceiptText } from "lucide-react";
 import { Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
 import { FinanceComparison } from "@/features/finance/components/overview/finance-comparison";
@@ -30,19 +31,14 @@ export function SpendingOverview() {
     })) ?? [];
 
     return (
-        <Card className="min-w-0 overflow-hidden">
-            <div className="flex items-start justify-between p-5">
-                <div>
-                    <p className="text-sm font-semibold text-text-primary">Spending overview</p>
-                    <p className="mt-1 text-xs text-text-secondary">
-                        {now.toLocaleDateString("en-IN", { month: "long" })} · through today
-                    </p>
-                </div>
-                <Link href="/finance/expenses" className="text-xs text-primary hover:underline">
+        <Card role="region" aria-label="Spending overview" className="min-w-0">
+            <header className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border-subtle px-4 py-1 sm:px-5">
+                <h2 className="text-sm font-semibold text-text-primary">Spending overview</h2>
+                <Link href="/finance/expenses" className="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
                     View expenses
                 </Link>
-            </div>
-            <div className="space-y-5 px-5 pb-5">
+            </header>
+            <div className="space-y-3 px-4 py-3 sm:px-5">
                 {!categories ? (
                     error ? (
                         <LoadError message="Unable to load your spending. Please try again." onRetry={retry} />
@@ -53,16 +49,22 @@ export function SpendingOverview() {
                     <>
                         <FinanceRefreshNotice message={error ? "Saved records retained. Unable to refresh spending." : ""} refreshing={refreshing} onRetry={retry} />
                         <div>
-                            <p className="text-3xl font-semibold tracking-tight text-text-primary">
+                            <p className="text-xs text-text-secondary">
+                                {now.toLocaleDateString("en-IN", { month: "long" })} · through today
+                            </p>
+                            <p className="mt-1 wrap-anywhere text-3xl font-semibold tracking-tight text-text-primary">
                                 {formatCurrency(total)}
                             </p>
                             {finance && <FinanceComparison comparison={financeDashboardComparison(finance, "expenses")} period="vs previous period" />}
                         </div>
                         {categories.length === 0 ? (
-                            <p className="py-5 text-sm text-text-muted">No expenses recorded this month yet.</p>
+                            <div className="flex items-center gap-2.5 rounded-lg bg-surface-subtle px-3 py-2.5 text-text-secondary">
+                                <ReceiptText aria-hidden="true" className="size-4 shrink-0" />
+                                <p className="text-sm">No expenses recorded this month yet.</p>
+                            </div>
                         ) : (
-                            <div className="grid min-w-0 items-center gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                                <div className="relative h-56 w-full min-w-0">
+                            <div className="grid min-w-0 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                                <div className="relative h-48 w-full min-w-0 sm:h-56">
                                     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                                         <PieChart accessibilityLayer aria-label="Current month spending by category">
                                             <Pie
@@ -95,13 +97,13 @@ export function SpendingOverview() {
                                         <span className="text-xs text-text-secondary">{categories.length === 1 ? "category" : "categories"}</span>
                                     </div>
                                 </div>
-                                <ul aria-label="Spending category totals" className="min-w-0 space-y-3">
+                                <ul aria-label="Spending category totals" className="min-w-0 space-y-2.5">
                                     {slices.map((item) => (
                                         <li key={item.category} className="flex items-start gap-2.5 text-xs">
-                                            <span className="mt-0.5 size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.fill }} aria-hidden="true" />
+                                            <span className="mt-[3px] size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.fill }} aria-hidden="true" />
                                             <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                                <span className="break-words text-text-secondary">{item.category}</span>
-                                                <span className="tabular-nums text-text-primary">
+                                                <span className="min-w-0 wrap-anywhere text-text-secondary">{item.category}</span>
+                                                <span className="min-w-0 wrap-anywhere tabular-nums text-text-primary">
                                                     {formatCurrency(item.amount)}
                                                     <span className="ml-2 text-text-muted">
                                                         {percentageFormatter.format(item.amount / total * 100)}%

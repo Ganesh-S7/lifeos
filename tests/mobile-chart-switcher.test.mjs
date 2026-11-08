@@ -97,8 +97,15 @@ test("phone metric grids and progress use two columns while desktop charts retai
   assert.match(logs, /summary\.map/);
   assert.match(logs, /onEdit\(log\)/);
   assert.match(logs, /onDelete\(log\)/);
-  const overview = read("features/dashboard/components/overview-visualizations.tsx");
-  assert.match(overview, /xl:grid-cols-2/);
-  assert.match(overview, /md:grid-cols-2.*@min-\[960px\]:grid-cols-\[minmax\(0,4fr\)_minmax\(0,3fr\)_minmax\(0,3fr\)\]/);
-  assert.match(overview, /<SpendingOverview \/>.*<OpenGoalsPreview \/>.*<CareerSnapshot \/>/s);
+  assert.match(read("features/dashboard/components/overview-analysis.tsx"), /xl:grid-cols-2/);
+});
+
+test("the dashboard stacks its sections in reading order and stretches the desktop pairs to the tallest card", () => {
+  const page = readFileSync(new URL("../src/app/(dashboard)/dashboard/page.tsx", import.meta.url), "utf8");
+  assert.deepEqual([...page.matchAll(/<(\w+) \/>/g)].map(([, name]) => name), [
+    "OverviewStats", "HealthOverview", "SpendingOverview", "TodayHabitsPreview", "OverviewAnalysis",
+    "OpenGoalsPreview", "CareerSnapshot", "RecentActivity",
+  ]);
+  assert.match(page, /items-stretch[^"\n]*@min-\[800px\]:grid-cols-\[minmax\(0,13fr\)_minmax\(0,7fr\)\]/);
+  assert.match(page, /items-stretch[^"\n]*@min-\[640px\]:grid-cols-\[minmax\(0,11fr\)_minmax\(0,9fr\)\]/);
 });
