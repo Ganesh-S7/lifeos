@@ -1,22 +1,9 @@
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client";
-import { formatDateValue } from "../../../lib/utils/date";
-import { buildFinanceCashFlowChartData, financeChartMonths } from "../../finance/utils/finance-chart-data";
 import { categorySpending } from "../../finance/utils/finance-calculations";
-import { cashFlowTransactionTypes } from "../../finance/utils/finance-comparisons";
 import { readFinanceSummary } from "../../finance/server/finance-summary";
 import { addCalendarDays, calendarDateFromStorage, calendarStorageDate } from "../../goals-habits/utils/calendar";
 import type { HealthLog, HealthTargets } from "../../health/types/health";
-
-async function readFinanceTrend(client: Pick<PrismaClient, "financeTransaction">, userId: string, today: string) {
-    const [first] = financeChartMonths(today);
-    const groups = await client.financeTransaction.groupBy({ by: ["date", "type"], where: {
-        userId, type: { in: [...cashFlowTransactionTypes] },
-        date: { gte: calendarStorageDate(formatDateValue(first)), lte: calendarStorageDate(today) },
-    }, _sum: { amount: true } });
-    return buildFinanceCashFlowChartData(groups.map(({ date, type, _sum }) => ({
-        date: calendarDateFromStorage(date), type, amount: Number(_sum.amount ?? 0),
-    })), today);
-}
+import { readFinanceTrend } from "./finance-trend";
 
 async function readSpending(client: Pick<PrismaClient, "financeTransaction">, userId: string, today: string) {
     const month = today.slice(0, 7);

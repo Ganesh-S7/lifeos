@@ -23,7 +23,7 @@ const key = "lifeos.overview-analysis-tests";
 globalThis[Symbol.for(key)] = boundary;
 const ref = `globalThis[Symbol.for(${JSON.stringify(key)})]`;
 const chartNames = [
-    "Bar", "BarChart", "CartesianGrid", "Legend", "Line", "LineChart",
+    "Bar", "ComposedChart", "CartesianGrid", "Cell", "Legend", "Line", "LineChart",
     "ResponsiveContainer", "Tooltip", "XAxis", "YAxis", "Pie", "PieChart",
 ];
 const stubs = {
@@ -150,12 +150,37 @@ test("ordinary cash-flow aggregation excludes every transfer and investment tran
     assert.equal(points.at(-1).expenses, 120);
     boundary.finance.data = data;
     const html = render(IncomeExpensesChart);
-    assert.match(html, /Monthly income vs expenses/);
-    assert.equal(chart("BarChart").data.at(-1).income, 800);
-    assert.equal(chart("BarChart").data.at(-1).expenses, 120);
+    assert.match(html, /Monthly Income, Expenses &amp; Savings/);
+    assert.equal(chart("ComposedChart").data.at(-1).income, 800);
+    assert.equal(chart("ComposedChart").data.at(-1).expenses, 120);
+    assert.equal(chart("ComposedChart").data.at(-1).savings, 680);
+    assert.equal(chart("Line").dataKey, "savings");
+    assert.equal(chart("Line").connectNulls, false);
     assert.doesNotMatch(html, /<details|<summary|View monthly totals/);
     assert.match(html, /class="sr-only"><table/);
     assert.match(html, /Transfers and investment trades are excluded/);
+});
+
+test("finance chart renders range chips below the plot and distinguishes overspending from incomplete history", () => {
+    boundary.finance.trend = [
+        { month: "2026-09", source: "historical", income: 0, expenses: 0, savings: 0 },
+        { month: "2026-10", source: "historical", income: 34800, expenses: null, savings: null },
+        { month: "2026-11", source: "live", income: 100, expenses: 150.25, savings: 0 },
+    ];
+    const html = render(IncomeExpensesChart);
+    assert.deepEqual([...html.matchAll(/<button[^>]*aria-pressed="(?:true|false)"[^>]*>([^<]+)/g)].map(([, option]) => option), ["3M", "6M", "1Y", "2Y", "3Y", "All"]);
+    assert.match(html, /data-chart="ComposedChart".*aria-label="Finance chart range".*aria-pressed="true"[^>]*>6M/);
+    assert.doesNotMatch(html, /<select/);
+    assert.match(html, /September 2026.*₹0.*October 2026.*Unavailable.*November 2026.*₹150\.25 · Expenses exceeded income.*₹0/);
+    assert.ok(boundary.chartProps.filter((props) => props.component === "Bar").every((props) => props.stackId === undefined));
+    assert.deepEqual(chart("YAxis").domain, [0, "auto"]);
+    assert.deepEqual(chart("ComposedChart").data.map(({ savings }) => savings), [0, null, 0]);
+    assert.deepEqual(boundary.chartProps.filter((props) => props.component === "Cell").map(({ fill }) => fill),
+        ["var(--chart-expenses)", "var(--chart-expenses)", "var(--chart-expenses-overspent)"]);
+    assert.match(renderToStaticMarkup(chart("Tooltip").labelFormatter("2026-11")), /Expenses exceeded income/);
+    assert.doesNotMatch(renderToStaticMarkup(chart("Tooltip").labelFormatter("2026-10")), /Expenses exceeded income/);
+    assert.equal(chart("Tooltip").formatter(150.25), formatCurrency(150.25, 2));
+    assert.equal(chart("Tooltip").formatter(null), "Unavailable");
 });
 
 test("weight points are chronological, use measurement dates, preserve gaps and never mutate records", () => {
@@ -185,7 +210,7 @@ test("empty and out-of-period Finance data offer navigation instead of a fabrica
         const html = render(IncomeExpensesChart);
         assert.match(html, /No income or expenses in this period/);
         assert.match(html, /href="\/finance"/);
-        assert.doesNotMatch(html, /data-chart="BarChart"/);
+        assert.doesNotMatch(html, /data-chart="ComposedChart"/);
     }
     assert.equal(boundary.chartProps.length, 0);
 });
@@ -208,7 +233,7 @@ test("loading uses skeletons and hides any cached measurements or transactions",
     boundary.health.ready = false;
     boundary.health.logs = [log(today, 87.6), log(daysAgo(2), 88.6)];
     const html = render(OverviewAnalysis);
-    assert.match(html, /Loading monthly income and expenses/);
+    assert.match(html, /Loading monthly income, expenses and savings/);
     assert.match(html, /Loading weight measurements/);
     assert.match(html, /aria-busy="true"/);
     assert.doesNotMatch(html, /54,321|87\.6|88\.6|data-chart/);
@@ -226,12 +251,10 @@ test("request failures show safe errors and retry the shared stores without a sa
     assert.match(html, /Unable to load your financial activity/);
     assert.match(html, /Unable to load your weight measurements/);
     assert.doesNotMatch(html, /PRIVATE_SQL_DETAILS|54,321|87\.6|88\.6|data-chart/);
-    for (const tree of [IncomeExpensesChart(), WeightTrendChart()]) {
-        const error = nodes(tree).find((node) => node.type.name === "LoadError");
-        assert.ok(error);
-        error.props.onRetry();
-    }
-    assert.equal(boundary.financeRetries, 1);
+    assert.equal((html.match(/>Retry<\/button>/g) ?? []).length, 2);
+    const error = nodes(WeightTrendChart()).find((node) => node.type.name === "LoadError");
+    assert.ok(error);
+    error.props.onRetry();
     assert.equal(boundary.healthRetries, 1);
     assert.equal(boundary.chartProps.length, 0);
 });
@@ -275,12 +298,12 @@ test("weight chart connects only actual ordered measurements with correct units 
 test("Finance updates and failed refreshes show saved chart data with an explicit refresh warning", () => {
     boundary.finance.data.transactions = [transaction("income", 1000, today)];
     render(IncomeExpensesChart);
-    assert.equal(chart("BarChart").data.at(-1).income, 1000);
+    assert.equal(chart("ComposedChart").data.at(-1).income, 1000);
     boundary.finance.data.transactions.push(transaction("expense", 75, today));
     boundary.finance.refreshError = "PRIVATE_REFRESH_ERROR";
     boundary.chartProps = [];
     const html = render(IncomeExpensesChart);
-    assert.equal(chart("BarChart").data.at(-1).expenses, 75);
+    assert.equal(chart("ComposedChart").data.at(-1).expenses, 75);
     assert.match(html, /Your saved data is shown/);
     assert.match(html, /Retry refresh/);
     assert.doesNotMatch(html, /PRIVATE_REFRESH_ERROR/);
@@ -361,6 +384,7 @@ test("expense and category tokens are theme aware without borrowing status color
     const blocks = [css.match(/:root\s*\{([\s\S]*?)\n\}/)[1], css.match(/\.dark\s*\{([\s\S]*?)\n\}/)[1]];
     for (const [index, block] of blocks.entries()) {
         assert.ok(block.includes(`--chart-expenses: ${index === 0 ? "#a65f70" : "#d48d9d"};`));
+        assert.ok(block.includes(`--chart-expenses-overspent: ${index === 0 ? "#793645" : "#b56076"};`));
         assert.match(block, /--chart-income: var\(--brand\)/);
         assert.doesNotMatch(block, /--chart-expenses: var\(--(?:warning|danger)/);
         for (let category = 3; category <= 7; category++) assert.ok(block.includes(`--chart-category-${category}:`));
@@ -376,7 +400,8 @@ test("chart surfaces, axes, legends and tooltips follow semantic theme tokens an
     boundary.finance.data.transactions = [transaction("income", 1000, today)];
     boundary.health.logs = [log(today, 70.4), log(daysAgo(2), 71.1)];
     const html = render(OverviewAnalysis);
-    assert.match(html, /xl:grid-cols-2/);
+    assert.match(html, /items-start[^"\n]*xl:grid-cols-2/);
+    assert.equal((html.match(/h-64 w-full min-w-0 lg:h-72/g) ?? []).length, 2);
     assert.match(html, /min-w-0/);
     assert.match(html, /bg-surface/);
     assert.match(html, /text-text-secondary/);

@@ -198,7 +198,8 @@ test("dashboard summary on local MySQL", {
     await t.test("restored widgets return owner-scoped date ranges, aggregates, and at most five recent logs", async () => {
         const { GET: getWidget } = await import("../src/app/api/dashboard/widgets/route.ts");
         const request = (search) => getWidget(new Request(`http://localhost/api/dashboard/widgets?${search}`));
-        for (const search of ["widget=unknown&timeZone=UTC", "widget=finance&timeZone=Invalid/Zone", "widget=finance&timeZone=UTC&userId=foreign"]) {
+        for (const search of ["widget=unknown&timeZone=UTC", "widget=finance&timeZone=Invalid/Zone", "widget=finance&timeZone=UTC&userId=foreign",
+            "widget=finance&timeZone=UTC&range=3M", "widget=financeTrend&timeZone=UTC&range=4M", "widget=financeTrend&timeZone=UTC&range=3M&range=6M"]) {
             assert.equal((await request(search)).status, 400);
         }
         boundary.session = null;
@@ -228,10 +229,43 @@ test("dashboard summary on local MySQL", {
         assert.equal(measurements.logs.find((log) => log.date === today).steps, 0);
         assert.ok(measurements.logs.length <= 7);
         const trend = await widget("financeTrend");
-        assert.deepEqual(trend.map(({ month }) => month), ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"]);
+        assert.deepEqual(trend.map(({ month }) => month), ["2026-03"]);
         assert.equal(trend.at(-1).expenses, 13.43);
         assert.ok(queries.some((query) => query.includes("finance_transactions") && /GROUP BY/i.test(query)));
         const spending = await widget("spending");
         assert.deepEqual(spending, [{ category: "Other", amount: 13.43 }]);
+    });
+
+    await t.test("finance trend combines owner snapshots and ledger months without double counting", async () => {
+        t.mock.timers.setTime(Date.parse("2027-01-09T19:00:00Z")); // Jan 10 in Kolkata
+        const { readHistoricalSource } = await import("../src/features/finance/monthly/server/historical-import.ts");
+        const { history } = readHistoricalSource();
+        const seed = history.find(({ month }) => month === "2026-09");
+        await db.monthlyFinanceSnapshot.createMany({ data: [
+            { userId: owner, ...seed }, { userId: foreign, ...seed, month: "2026-10" },
+        ] });
+        await db.financeTransaction.createMany({ data: [
+            amount("income", "99999.00", "2026-09-01"), amount("expense", "999.00", "2026-10-01"),
+            amount("income", "34800.00", "2026-12-01"), amount("expense", "30000.00", "2026-12-10"),
+            amount("expense", "200.00", "2026-12-10", { isUntracked: true }),
+            amount("investment_purchase", "1000.00", "2026-12-11"), amount("investment_sale", "100.00", "2026-12-12"),
+            amount("transfer", "400.00", "2026-12-13"),
+            amount("income", "10.00", "2027-01-10"), amount("expense", "20.25", "2027-01-10"),
+            amount("expense", "9999.00", "2027-01-11"), amount("income", "99999.00", "2027-01-10", { userId: foreign }),
+        ] });
+        const { GET: getWidget } = await import("../src/app/api/dashboard/widgets/route.ts");
+        const getTrend = async (range) => {
+            const response = await getWidget(new Request(`http://localhost/api/dashboard/widgets?widget=financeTrend&timeZone=Asia%2FKolkata&range=${range}`));
+            assert.equal(response.status, 200);
+            return response.json();
+        };
+        const points = await getTrend("All");
+        const ordinary = seed.total - seed.categories.find(({ name }) => name === "Invest").amount;
+        assert.deepEqual(points, [
+            { month: "2026-09", source: "historical", income: seed.income, expenses: ordinary, savings: Math.max(0, seed.income - ordinary) },
+            { month: "2026-12", source: "live", income: 34800, expenses: 30200, savings: 4600 },
+            { month: "2027-01", source: "live", income: 10, expenses: 20.25, savings: 0 },
+        ]);
+        assert.deepEqual(await getTrend("3M"), points.slice(1));
     });
 });

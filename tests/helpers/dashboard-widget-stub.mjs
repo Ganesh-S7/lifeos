@@ -2,9 +2,9 @@ const source = (path) => JSON.stringify(new URL(`../../src/${path}.ts`, import.m
 
 export function dashboardWidgetStub(finance = "undefined") {
     return `import { useDashboardHealth } from ${source("features/dashboard/hooks/use-dashboard-health")};
-        import { buildFinanceCashFlowChartData } from ${source("features/finance/utils/finance-chart-data")};
+        import { buildFinanceCashFlowChartData, financeChartMonths } from ${source("features/finance/utils/finance-chart-data")};
         import { categorySpending } from ${source("features/finance/utils/finance-calculations")};
-        import { compareValues, monthlyActivityComparison } from ${source("features/finance/utils/finance-comparisons")};
+        import { cashFlowTransactionTypes, compareValues, monthlyActivityComparison } from ${source("features/finance/utils/finance-comparisons")};
         import { getRecentHealthLogs, getWeightTrend } from ${source("features/health/utils/health-calculations")};
         import { formatDateValue } from ${source("lib/utils/date")};
         const getFinance = () => (${finance});
@@ -34,7 +34,9 @@ export function dashboardWidgetStub(finance = "undefined") {
             const state = getFinance();
             const today = formatDateValue(new Date());
             const entries = state?.data?.transactions ?? [];
-            return financeResult(state, widget === 'financeTrend' ? buildFinanceCashFlowChartData(entries, today)
+            return financeResult(state, widget === 'financeTrend' ? state?.trend ?? buildFinanceCashFlowChartData(entries, today)
+                .map(({income, expenses}, index) => ({month: formatDateValue(financeChartMonths(today)[index]).slice(0,7), source:'live', income, expenses, savings:Math.max(0, income - expenses)}))
+                .filter(({month}) => entries.some(({date, type}) => date.startsWith(month) && date <= today && cashFlowTransactionTypes.includes(type)))
                 : categorySpending(entries.filter((entry) => entry.date <= today), today.slice(0,7)));
         }`;
 }

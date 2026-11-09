@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import {
     Bar,
-    BarChart,
+    ComposedChart,
     CartesianGrid,
+    Cell,
     Legend,
     Line,
     LineChart,
@@ -14,11 +15,12 @@ import {
     XAxis,
     YAxis,
 } from "recharts";
-import { Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
+import { Button, Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
 import { formatHealthNumber } from "@/features/health/utils/health-formatters";
 import { formatCurrency } from "@/lib/utils/currency";
 import { formatDateDisplay, parseDateValue } from "@/lib/utils/date";
+import { defaultFinanceTrendRange, financeTrendRanges, type FinanceTrendPoint, type FinanceTrendRange } from "../types/finance-trend";
 import { useDashboardWidget } from "./dashboard-history";
 
 const axis = { fill: "var(--text-secondary)", fontSize: 11 };
@@ -31,6 +33,12 @@ const tooltipStyle = {
     boxShadow: "none",
 };
 const tooltipLabelStyle = { color: "var(--text-secondary)", marginBottom: 4 };
+const shortMonth = new Intl.DateTimeFormat("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
+const fullMonth = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+const compactINR = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", notation: "compact", maximumFractionDigits: 1 });
+const formatMonth = (month: string, formatter: Intl.DateTimeFormat) => formatter.format(new Date(`${month}-01T00:00:00Z`));
+const displayFinanceValue = (value: number | null) => value === null ? "Unavailable" : formatCurrency(value, Number.isInteger(value) ? 0 : 2);
+const isOverspent = (point: FinanceTrendPoint) => point.expenses !== null && point.expenses > point.income;
 
 function AnalysisCard({
     title,
@@ -50,7 +58,7 @@ function AnalysisCard({
     const titleId = useId();
 
     return (
-        <Card role="region" aria-labelledby={titleId} className="min-w-0 overflow-hidden p-4 sm:p-5">
+        <Card role="region" aria-labelledby={titleId} className="min-w-0 h-full overflow-hidden p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h2 id={titleId} className="text-sm font-semibold text-text-primary">{title}</h2>
@@ -66,13 +74,13 @@ function AnalysisCard({
 }
 
 export function IncomeExpensesChart() {
-    const { data: points, error, refreshing, retry, anchor } = useDashboardWidget("financeTrend", "finance", true);
-    const hasActivity = points?.some((point) => point.income > 0 || point.expenses > 0);
+    const [range, setRange] = useState<FinanceTrendRange>(defaultFinanceTrendRange);
+    const { data: points, error, refreshing, retry, anchor } = useDashboardWidget("financeTrend", "finance", true, range);
 
     return (
         <AnalysisCard
-            title="Monthly income vs expenses"
-            description="Last six months · current month through today · INR"
+            title="Monthly Income, Expenses & Savings"
+            description="Current month through today · INR"
             href="/finance"
             linkLabel="View Finance"
             anchor={anchor}
@@ -81,8 +89,8 @@ export function IncomeExpensesChart() {
                 error ? (
                     <LoadError message="Unable to load your financial activity. Please try again." onRetry={retry} />
                 ) : (
-                    <SkeletonRegion label="Loading monthly income and expenses">
-                        <ChartSkeleton className="lg:h-72" />
+                    <SkeletonRegion label="Loading monthly income, expenses and savings">
+                        <ChartSkeleton className="lg:h-62" />
                     </SkeletonRegion>
                 )
             ) : (
@@ -92,8 +100,8 @@ export function IncomeExpensesChart() {
                         refreshing={refreshing}
                         onRetry={retry}
                     />
-                    {!hasActivity ? (
-                        <div className="flex min-h-64 lg:min-h-72 flex-col justify-center gap-2 text-center">
+                    {points.length === 0 ? (
+                        <div className="flex min-h-52 lg:min-h-62 flex-col justify-center gap-2 text-center">
                             <p className="text-sm font-medium text-text-primary">No income or expenses in this period</p>
                             <p className="text-sm text-text-secondary">
                                 Record income or an expense in Finance to see your monthly totals here.
@@ -101,12 +109,12 @@ export function IncomeExpensesChart() {
                         </div>
                     ) : (
                         <>
-                            <div className="h-64 w-full min-w-0 lg:h-72">
+                            <div className="h-52 w-full min-w-0 lg:h-62">
                                 <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                                    <BarChart
+                                    <ComposedChart
                                         data={points}
                                         accessibilityLayer
-                                        aria-label="Monthly income and ordinary expenses in Indian rupees"
+                                        aria-label="Monthly income, ordinary expenses and savings in Indian rupees"
                                         margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
                                     >
                                         <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="4 4" />
@@ -116,17 +124,25 @@ export function IncomeExpensesChart() {
                                             axisLine={false}
                                             tickLine={false}
                                             minTickGap={16}
+                                            interval="preserveStartEnd"
+                                            tickFormatter={(month: string) => formatMonth(month, shortMonth)}
                                         />
                                         <YAxis
-                                            width={96}
+                                            width={64}
+                                            domain={[0, "auto"]}
                                             tick={axis}
                                             axisLine={false}
                                             tickLine={false}
-                                            tickFormatter={(value) => formatCurrency(Number(value))}
+                                            tickFormatter={(value) => compactINR.format(Number(value))}
                                         />
                                         <Tooltip
                                             cursor={{ fill: "var(--surface-hover)" }}
-                                            formatter={(value) => formatCurrency(Number(value))}
+                                            filterNull={false}
+                                            labelFormatter={(month) => {
+                                                if (typeof month !== "string") return "";
+                                                return <>{formatMonth(month, fullMonth)}</>;
+                                            }}
+                                            formatter={(value) => displayFinanceValue(typeof value === "number" ? value : null)}
                                             contentStyle={tooltipStyle}
                                             labelStyle={tooltipLabelStyle}
                                         />
@@ -144,36 +160,55 @@ export function IncomeExpensesChart() {
                                             fill="var(--chart-expenses)"
                                             radius={[4, 4, 0, 0]}
                                             isAnimationActive={false}
-                                        />
-                                    </BarChart>
+                                        >
+                                            {points.map((point) => <Cell key={point.month} fill={isOverspent(point) ? "var(--chart-expenses-overspent)" : "var(--chart-expenses)"} />)}
+                                        </Bar>
+                                        <Line type="linear" dataKey="savings" name="Savings" stroke="var(--chart-savings)" strokeWidth={2}
+                                            dot={{ r: 3, fill: "var(--chart-savings)", strokeWidth: 0 }} connectNulls={false} isAnimationActive={false} />
+                                    </ComposedChart>
                                 </ResponsiveContainer>
                             </div>
                             <div className="sr-only">
                                 <table className="w-full text-left tabular-nums">
-                                    <caption className="sr-only">Monthly income and ordinary expenses in INR</caption>
+                                    <caption className="sr-only">Monthly income, ordinary expenses and savings in INR</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col" className="py-2 pr-3">Month</th>
                                             <th scope="col" className="py-2 pr-3">Income</th>
                                             <th scope="col" className="py-2">Expenses</th>
+                                            <th scope="col" className="py-2">Savings</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {points.map((point) => (
                                             <tr key={point.month} className="border-t border-border-subtle">
-                                                <th scope="row" className="py-2 pr-3 font-normal">{point.month}</th>
-                                                <td className="py-2 pr-3">{formatCurrency(point.income)}</td>
-                                                <td className="py-2">{formatCurrency(point.expenses)}</td>
+                                                <th scope="row" className="py-2 pr-3 font-normal">{formatMonth(point.month, fullMonth)}</th>
+                                                <td className="py-2 pr-3">{displayFinanceValue(point.income)}</td>
+                                                <td className="py-2 pr-3">{displayFinanceValue(point.expenses)}{isOverspent(point) && " · Expenses exceeded income"}</td>
+                                                <td className="py-2">{displayFinanceValue(point.savings)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
                                 </table>
                             </div>
-                            <p className="text-xs text-text-muted">Transfers and investment trades are excluded. Months without activity total zero.</p>
                         </>
                     )}
                 </>
             )}
+            <div role="group" aria-label="Finance chart range" className="mx-auto grid max-w-72 grid-cols-3 gap-2 min-[390px]:grid-cols-6">
+                {financeTrendRanges.map((option) =>
+                    <Button
+                        key={option}
+                        size="sm"
+                        variant={range === option ? "primary" : "outline"}
+                        aria-pressed={range === option}
+                        className="rounded-full px-2 h-6! sm:h-6"
+                        onClick={() => setRange(option)}
+                    >
+                        {option}
+                    </Button>
+                )}
+            </div>
         </AnalysisCard>
     );
 }
@@ -276,7 +311,6 @@ export function WeightTrendChart() {
                             </tbody>
                         </table>
                     </div>
-                    <p className="text-xs text-text-muted">Successive recorded weights are connected. No measurements are added for missing days.</p>
                 </>
             )}
         </AnalysisCard>
@@ -285,7 +319,7 @@ export function WeightTrendChart() {
 
 export function OverviewAnalysis() {
     return (
-        <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+        <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-2">
             <IncomeExpensesChart />
             <WeightTrendChart />
         </div>

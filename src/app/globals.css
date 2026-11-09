@@ -34,6 +34,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   [data-sonner-toaster] *,
   [data-sonner-toast] {
     animation: none !important;
@@ -126,11 +127,14 @@
 
   --chart-income: var(--brand);
   --chart-expenses: #a65f70;
+  --chart-expenses-overspent: #793645;
   --chart-category-3: #647c86;
   --chart-category-4: #84708e;
   --chart-category-5: #7d805b;
   --chart-category-6: #5e738f;
   --chart-category-7: #88746c;
+  /* Light theme */
+  --chart-savings: #668B55;
 }
 
 /* --------------------------------
@@ -191,11 +195,14 @@
 
   --chart-income: var(--brand);
   --chart-expenses: #d48d9d;
+  --chart-expenses-overspent: #b56076;
   --chart-category-3: #91adb7;
   --chart-category-4: #b49ec0;
   --chart-category-5: #b1b48a;
   --chart-category-6: #98acc8;
   --chart-category-7: #bea69b;
+  /* Dark theme */
+  --chart-savings: #A0C98A;
 }
 
 /* Theme also applies to native form controls, scrollbars and browser surfaces. */

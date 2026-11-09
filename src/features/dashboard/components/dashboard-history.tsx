@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth-client";
 import { compareValues } from "@/features/finance/utils/finance-comparisons";
 import type { DashboardWidgets } from "../server/dashboard-widgets";
 import type { DashboardSummary } from "../server/dashboard-summary";
+import type { FinanceTrendRange } from "../types/finance-trend";
 import { DashboardHeader } from "./dashboard-header";
 
 type Widget = keyof DashboardWidgets;
@@ -12,7 +13,7 @@ type Module = "finance" | "health";
 
 function useDashboardResource<T>(path: string, owner: string | undefined, version: number, enabled = true) {
     const [retryVersion, setRetryVersion] = useState(0);
-    const [state, setState] = useState<{ data?: T; error?: string; revision: string }>();
+    const [state, setState] = useState<{ path: string; data?: T; error?: string; revision: string }>();
     const revision = `${version}:${retryVersion}`;
 
     useEffect(() => {
@@ -27,24 +28,26 @@ function useDashboardResource<T>(path: string, owner: string | undefined, versio
                 });
                 if (!response.ok) throw new Error("Widget request failed.");
                 const data: T = await response.json();
-                if (!controller.signal.aborted) setState({ data, revision });
+                if (!controller.signal.aborted) setState({ path, data, revision });
             } catch {
-                if (!controller.signal.aborted) setState((previous) => ({ data: previous?.data, error: "Unable to load this widget. Please try again.", revision }));
+                if (!controller.signal.aborted) setState((previous) => ({ path, data: previous?.path === path ? previous.data : undefined, error: "Unable to load this widget. Please try again.", revision }));
             }
         }
         void read();
         return () => controller.abort();
     }, [owner, enabled, path, revision]);
 
+    const current = state?.path === path ? state : undefined;
     return {
-        data: state?.data, error: state?.revision === revision ? state.error : undefined,
-        refreshing: Boolean(state?.data !== undefined && state.revision !== revision),
+        data: current?.data, error: current?.revision === revision ? current.error : undefined,
+        refreshing: Boolean(current?.data !== undefined && current.revision !== revision),
         retry: () => setRetryVersion((value) => value + 1),
     };
 }
 
-function useWidgetResource<K extends Widget>(widget: K, owner: string | undefined, version: number, enabled = true) {
-    return useDashboardResource<DashboardWidgets[K]>(`/api/dashboard/widgets?widget=${widget}`, owner, version, enabled);
+function useWidgetResource<K extends Widget>(widget: K, owner: string | undefined, version: number, enabled = true, range?: FinanceTrendRange) {
+    const rangeParam = widget === "financeTrend" && range ? `&range=${range}` : "";
+    return useDashboardResource<DashboardWidgets[K]>(`/api/dashboard/widgets?widget=${widget}${rangeParam}`, owner, version, enabled);
 }
 
 const HistoryContext = createContext<{
@@ -78,7 +81,7 @@ export function useDashboardSnapshot() {
     return context;
 }
 
-export function useDashboardWidget<K extends Exclude<Widget, "finance" | "measurements">>(widget: K, module: Module, lazy = false) {
+export function useDashboardWidget<K extends Exclude<Widget, "finance" | "measurements">>(widget: K, module: Module, lazy = false, range?: FinanceTrendRange) {
     const { owner, versions } = useDashboardSnapshot();
     const anchor = useRef<HTMLDivElement>(null);
     const [nearViewport, setNearViewport] = useState(!lazy);
@@ -99,7 +102,7 @@ export function useDashboardWidget<K extends Exclude<Widget, "finance" | "measur
         return () => observer.disconnect();
     }, [nearViewport]);
 
-    return { ...useWidgetResource(widget, owner, versions[module], nearViewport), anchor };
+    return { ...useWidgetResource(widget, owner, versions[module], nearViewport, range), anchor };
 }
 
 export function financeDashboardComparison(data: DashboardWidgets["finance"] | undefined, key: "expenses" | "netCashFlow") {
