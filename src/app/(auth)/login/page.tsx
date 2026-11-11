@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import Link from "next/link";
+import { AuthFormCard } from "@/features/auth/components/auth-form-card";
 import { useRouter } from "next/navigation";
 
 import {
@@ -72,25 +72,18 @@ export default function LoginPage() {
     }
 
     return (
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-7">
-            <div className="mb-5 sm:mb-7">
-                <p className="text-sm font-medium text-primary">
-                    WELCOME BACK
-                </p>
-
-                <h1 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary sm:text-3xl">
-                    Sign in to LifeOS
-                </h1>
-
-                <p className="mt-2 text-sm leading-6 text-text-secondary">
-                    Pick up where you left off.
-                </p>
-            </div>
-
+        <AuthFormCard
+            eyebrow="Welcome back"
+            title="Sign in to LifeOS"
+            description="Pick up where you left off."
+            alternatePrompt="Don’t have an account?"
+            alternateLabel="Create one"
+            alternateHref="/signup"
+        >
             <form
                 noValidate
                 onSubmit={handleSubmit(onSubmit)}
-                className="space-y-3 sm:space-y-4"
+                className="min-w-0"
                 aria-busy={isSubmitting}
             >
                 <Input
@@ -155,16 +148,6 @@ export default function LoginPage() {
                     )}
                 </Button>
             </form>
-
-            <p className="mt-5 text-center text-sm text-text-secondary sm:mt-6">
-                Don&apos;t have an account?{" "}
-                <Link
-                    href="/signup"
-                    className="font-medium text-primary hover:underline"
-                >
-                    Create one
-                </Link>
-            </p>
-        </section>
+        </AuthFormCard>
     );
 }
