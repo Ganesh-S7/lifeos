@@ -53,7 +53,7 @@ export default function AuthLayout({
                 </div>
 
                 <div className={styles.introduction}>
-                    <div className="hidden w-fit items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-secondary lg:inline-flex">
+                    <div className={`${styles.introBadge} hidden w-fit items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-secondary lg:inline-flex`}>
                         <Sparkles
                             size={14}
                             className="text-text-muted"
@@ -63,14 +63,14 @@ export default function AuthLayout({
                         A little more clarity, every day
                     </div>
 
-                    <h2 className="max-w-lg text-lg font-semibold leading-tight tracking-tight text-text-primary sm:text-xl lg:mt-4 lg:text-4xl lg:leading-[1.08] xl:text-[clamp(2.25rem,3.5vw,3rem)]">
+                    <h2 className={`${styles.introHeading} max-w-lg text-lg font-semibold leading-tight tracking-tight text-text-primary sm:text-xl lg:mt-4 lg:text-4xl lg:leading-[1.08] xl:text-[clamp(2.25rem,3.5vw,3rem)]`}>
                         Make room for{" "}
                         <span className={`${styles.headlineAccent} lg:block`}>
                             what matters.
                         </span>
                     </h2>
 
-                    <p className="mt-2 hidden max-w-md text-sm leading-6 text-text-secondary sm:block sm:text-base lg:mt-4 lg:text-sm lg:leading-6">
+                    <p className={`${styles.introDescription} mt-2 hidden max-w-md text-sm leading-6 text-text-secondary sm:block sm:text-base lg:mt-4 lg:text-sm lg:leading-6`}>
                         Bring your finances and well-being together.
                         <span className="hidden lg:inline">
                             {" "}Track your progress, understand your habits,

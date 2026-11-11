@@ -22,7 +22,11 @@ const stubs = {
 registerHooks({
     resolve(specifier, context, nextResolve) {
         let stub = stubs[specifier];
-        if (specifier === "react" && context.parentURL?.endsWith("/auth-showcase.tsx")) stub = `export * from ${react};import {useState as real} from ${react};export const useState=initial=>${ref}.carouselInvoke?[${ref}.slide,value=>{${ref}.slide=typeof value==='function'?value(${ref}.slide):value;}]:real(initial);`;
+        if (specifier === "react" && context.parentURL?.endsWith("/auth-showcase.tsx")) stub = `export * from ${react};import {useState as real,useRef as realRef,useEffect as realEffect,useReducer as realReducer} from ${react};
+            export const useState=initial=>{if(!${ref}.carouselInvoke)return real(initial);const key=typeof initial==='number'?'slide':typeof initial==='boolean'?'rotationPaused':'announcement';return [${ref}[key],value=>{${ref}[key]=typeof value==='function'?value(${ref}[key]):value;}];};
+            export const useRef=initial=>${ref}.carouselInvoke?{current:initial}:realRef(initial);
+            export const useEffect=(...args)=>${ref}.carouselInvoke?undefined:realEffect(...args);
+            export const useReducer=(...args)=>${ref}.carouselInvoke?[0,()=>{${ref}.clockResets++;}]:realReducer(...args);`;
         if (specifier === "react" && /\/(login|signup)\/page\.tsx$/.test(context.parentURL || "")) stub = `export * from ${react};export const useState=()=>[${ref}.error,value=>{${ref}.error=value;}];`;
         if (stub) return { url: `data:text/javascript,${encodeURIComponent(stub)}`, shortCircuit: true };
         const file = specifier.startsWith("@/") ? new URL(specifier.slice(2), root)
@@ -49,7 +53,7 @@ const { loginSchema, signUpSchema } = await import("../src/features/auth/schemas
 const html = Page => renderToStaticMarkup(Page());
 const submit = Page => Page().props.children.props.onSubmit();
 
-beforeEach(() => Object.assign(boundary, { calls: [], routes: [], refreshes: 0, error: "", errors: {}, pending: false, failure: false, responseError: null, carouselInvoke: false, slide: 0,
+beforeEach(() => Object.assign(boundary, { calls: [], routes: [], refreshes: 0, error: "", errors: {}, pending: false, failure: false, responseError: null, carouselInvoke: false, slide: 0, rotationPaused: false, announcement: "", clockResets: 0,
     values: { name: " Alex Morgan ", email: " Alex@EXAMPLE.TEST ", password: "test-password-123", confirmPassword: "test-password-123" } }));
 
 test("both pages share the labelled form card, existing field requirements and alternate auth destinations", () => {
@@ -157,4 +161,17 @@ test("carousel supports arrow, Home and End keys without consuming modified shor
     press("Home"); assert.equal(boundary.slide, 0);
     press("ArrowRight", { ctrlKey: true }); assert.equal(boundary.slide, 0);
     press("Tab"); assert.equal(prevented, 4);
+});
+
+test("manual navigation resets the rotation clock, while pause/resume remains available independently of focus", () => {
+    boundary.carouselInvoke = true;
+    findControl(AuthShowcase(), "Show LifeOS Overview").props.onClick();
+    assert.equal(boundary.clockResets, 1, "same-slide selection still resets the clock");
+    findControl(AuthShowcase(), "Pause automatic slide rotation").props.onClick();
+    assert.equal(boundary.rotationPaused, true);
+    findControl(AuthShowcase(), "Resume automatic slide rotation").props.onClick();
+    assert.equal(boundary.rotationPaused, false);
+    assert.equal(boundary.clockResets, 3);
+    assert.match(renderToStaticMarkup(AuthShowcase()), /aria-live="off"/);
+    assert.equal(boundary.announcement, "LifeOS Overview, slide 1 of 3");
 });
