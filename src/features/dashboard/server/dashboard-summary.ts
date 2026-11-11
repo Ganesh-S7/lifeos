@@ -5,9 +5,10 @@ import { readFinanceSummary } from "../../finance/server/finance-summary";
 import { readGoalsHabitsOverview } from "../../goals-habits/server/overview-service";
 import { addCalendarDays, viewerCalendarDate } from "../../goals-habits/utils/calendar";
 import { readHealthSummary } from "../../health/server/health-summary";
+import { readRecentActivity, type ActivityClient } from "./recent-activity";
 
 type Section<T> = { ok: true; data: T } | { ok: false; error: "SECTION_UNAVAILABLE"; message: string };
-type SummaryClient = Pick<PrismaClient, "$transaction" | "careerApplication" | "financeTransaction" | "healthLog" | "healthTargets">;
+type SummaryClient = Pick<PrismaClient, "$transaction" | "careerApplication" | "financeTransaction" | "healthLog" | "healthTargets"> & ActivityClient;
 
 async function section<T>(name: string, read: () => Promise<T>): Promise<Section<T>> {
     try {
@@ -20,7 +21,7 @@ async function section<T>(name: string, read: () => Promise<T>): Promise<Section
 
 export async function readDashboardSummary(client: SummaryClient, userId: string, timeZone: string, now: Date) {
     const today = viewerCalendarDate(timeZone, now);
-    const [finance, health, career, goalsHabits] = await Promise.all([
+    const [finance, health, career, goalsHabits, recentActivity] = await Promise.all([
         section("Finance", () => readFinanceSummary(client, userId, today)),
         section("Health", () => readHealthSummary(client, userId, today, addCalendarDays(today, -30))),
         section("Career", async () => {
@@ -51,8 +52,9 @@ export async function readDashboardSummary(client: SummaryClient, userId: string
                 },
             };
         }),
+        section("Recent Activity", () => readRecentActivity(client, userId, timeZone, now)),
     ]);
-    return { today, timeZone, asOf: now.toISOString(), finance, health, career, goalsHabits };
+    return { today, timeZone, asOf: now.toISOString(), finance, health, career, goalsHabits, recentActivity };
 }
 
 export type DashboardSummary = Awaited<ReturnType<typeof readDashboardSummary>>;

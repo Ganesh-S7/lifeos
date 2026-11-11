@@ -1,32 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { HeartPulse } from "lucide-react";
+import { BriefcaseBusiness, CircleCheck, Flag, HeartPulse, Wallet } from "lucide-react";
 import { Card, LoadError, Skeleton, SkeletonRegion } from "@/components/ui";
-import { getHealthLogSummary } from "@/features/health/utils/health-formatters";
 import { formatDateDisplay } from "@/lib/utils/date";
-import { useDashboardWidget } from "./dashboard-history";
+import { activityLink } from "../types/recent-activity";
+import { formatActivityDate } from "../utils/activity-date";
+import { useDashboardSnapshot } from "./dashboard-history";
+
+const modules = {
+    finance: { Icon: Wallet, label: "Finance", tone: "bg-primary-subtle text-primary" },
+    health: { Icon: HeartPulse, label: "Health", tone: "bg-danger-subtle text-danger" },
+    career: { Icon: BriefcaseBusiness, label: "Career", tone: "bg-warning-subtle text-warning-foreground" },
+    goals: { Icon: Flag, label: "Goals", tone: "bg-info-subtle text-info-foreground" },
+    habits: { Icon: CircleCheck, label: "Habits", tone: "bg-success-subtle text-success-foreground" },
+};
 
 export function RecentActivity() {
-    const { data: recentLogs, error, retry } = useDashboardWidget("recentHealth", "health");
+    const { summary } = useDashboardSnapshot();
+    const section = summary.data?.recentActivity;
+    const activities = section?.ok ? section.data : undefined;
+    const error = summary.error ?? (section?.ok === false ? section.message : undefined);
+    const timeZone = summary.data?.timeZone ?? "UTC";
 
     return (
-        <Card>
+        <Card role="region" aria-label="Recent Activity" className="min-w-0" aria-busy={summary.refreshing}>
             <div className="flex items-center justify-between border-b border-border-subtle p-3 md:p-5">
                 <div>
-                    <p className="text-sm font-semibold text-text-primary">Recent activity</p>
-                    <p className="mt-1 text-xs text-text-secondary">Your latest recorded health logs</p>
+                    <h2 className="text-sm font-semibold text-text-primary">Recent Activity</h2>
+                    <p className="mt-1 text-xs text-text-secondary">Your latest activity across LifeOS.</p>
                 </div>
-                <Link href="/health" className="text-xs font-medium text-primary hover:underline">
-                    View Health
-                </Link>
             </div>
 
-            {!recentLogs || error ? (
+            {!activities || error ? (
                 error ? (
-                    <LoadError message="Unable to load your health data. Please try again." onRetry={retry} />
+                    <LoadError message="Unable to load recent activity. Please try again." onRetry={summary.retry} />
                 ) : (
-                    <SkeletonRegion label="Loading recent health activity" className="space-y-4 p-5">
+                    <SkeletonRegion label="Loading recent activity" className="space-y-4 p-5">
                         {[0, 1, 2].map((index) => (
                             <div key={index} className="space-y-2">
                                 <Skeleton variant="text" className="w-40" />
@@ -35,29 +45,33 @@ export function RecentActivity() {
                         ))}
                     </SkeletonRegion>
                 )
-            ) : recentLogs.length === 0 ? (
+            ) : activities.length === 0 ? (
                 <p className="p-5 text-sm text-text-secondary">
-                    No health activity recorded yet. Add your first log in Health to get started.
+                    No activity recorded yet.
                 </p>
             ) : (
-                <div className="divide-y divide-border-subtle">
-                    {recentLogs.map((log) => (
-                        <div key={log.id} className="flex items-center gap-3 px-3 py-2.5 md:px-5 md:py-4">
-                            <div className="hidden md:flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-elevated text-text-secondary">
-                                <HeartPulse className="size-4" aria-hidden="true" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-medium text-text-primary">Health log recorded</p>
-                                <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                    {getHealthLogSummary(log).join(" / ")}
-                                </p>
-                            </div>
-                            <time dateTime={log.date} className="shrink-0 text-[10px] text-text-muted">
-                                {formatDateDisplay(log.date)}
+                <ul className="divide-y divide-border-subtle" aria-label="Latest activity across LifeOS">
+                    {activities.map((activity) => {
+                        const { Icon, label, tone } = modules[activity.module];
+                        const href = activityLink(activity);
+                        const content = <>
+                            <span className={`flex size-8 shrink-0 items-center justify-center rounded-md ${tone}`}>
+                                <Icon className="size-4" aria-hidden="true" /><span className="sr-only">{label}</span>
+                            </span>
+                            <span className="min-w-0">
+                                <span className="block wrap-anywhere text-xs font-medium text-text-primary">{activity.title}</span>
+                                {activity.description && <span className="mt-0.5 block wrap-anywhere text-[11px] text-text-muted">{activity.description}</span>}
+                                {activity.calendarDate && <span className="mt-0.5 block text-[10px] text-text-muted">For <time dateTime={activity.calendarDate}>{formatDateDisplay(activity.calendarDate)}</time></span>}
+                            </span>
+                            <time dateTime={activity.eventDate} className="col-start-2 text-[10px] text-text-muted sm:col-start-auto sm:whitespace-nowrap">
+                                {formatActivityDate(activity.eventDate, timeZone)}
                             </time>
-                        </div>
-                    ))}
-                </div>
+                        </>;
+                        const className = "grid min-h-11 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-3 py-2.5 md:px-5 md:py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]";
+                        return <li key={activity.id}>{href ? <Link href={href} className={className + " hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"}>{content}</Link>
+                            : <div className={className}>{content}</div>}</li>;
+                    })}
+                </ul>
             )}
         </Card>
     );

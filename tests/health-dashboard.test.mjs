@@ -70,11 +70,10 @@ registerHooks({
 });
 const { HealthStats } = await import("../src/features/dashboard/components/health-stats.tsx");
 const { HealthOverview } = await import("../src/features/dashboard/components/health-overview.tsx");
-const { RecentActivity } = await import("../src/features/dashboard/components/recent-activity.tsx");
 const { useDashboardHealth } = await import("../src/features/dashboard/hooks/use-dashboard-health.ts");
 const today = getTodayDateKey();
 const render = (Component) => renderToStaticMarkup(React.createElement(Component));
-const allWidgets = () => [HealthStats, HealthOverview, RecentActivity].map(render).join("\n");
+const allWidgets = () => [HealthStats, HealthOverview].map(render).join("\n");
 const log = (date, fields = {}) => ({
     id: `log-${date}`, date, createdAt: `${date}T12:00:00Z`, updatedAt: `${date}T12:00:00Z`, ...fields,
 });
@@ -139,7 +138,6 @@ test("empty records show missing summaries, honest empty states and useful Healt
     assert.match(html, /No weight recorded yet/);
     assert.match(html, /No sleep records yet/);
     assert.match(html, /No health measurements recorded today/);
-    assert.match(html, /No health activity recorded yet/);
     assert.match(html, /href="\/health"/);
     assert.doesNotMatch(html, /role="progressbar"/);
     noFabrication(html);
@@ -233,7 +231,6 @@ test("loading and session transitions never render cached measurements or fabric
         const html = allWidgets();
         assert.match(html, /Loading health statistics/);
         assert.match(html, /Loading today/);
-        assert.match(html, /Loading recent health activity/);
         assert.doesNotMatch(html, /87\.6|12,345|Health log recorded/);
         noFabrication(html);
     }
@@ -243,7 +240,7 @@ test("API failure is nontechnical, exposes no raw message and retries only the s
     boundary.health.ready = false;
     boundary.health.loadError = "PRIVATE mysql://secret:secret@invalid/db SQL_STACK";
     const html = allWidgets();
-    assert.equal((html.match(/Unable to load your health data/g) ?? []).length, 3);
+    assert.equal((html.match(/Unable to load your health data/g) ?? []).length, 2);
     assert.match(html, /Retry/);
     assert.doesNotMatch(html, /PRIVATE|SQL_STACK|mysql:|secret/);
     noFabrication(html);
@@ -253,16 +250,6 @@ test("API failure is nontechnical, exposes no raw message and retries only the s
     boundary.session = { data: null, isPending: false };
     useDashboardHealth().retry();
     assert.equal(boundary.retriedUser, null);
-});
-
-test("recent activity is the five newest actual logs, with recorded dates and real summaries", () => {
-    boundary.health.logs = Array.from({ length: 7 }, (_, index) => log(`2001-01-0${index + 1}`, { steps: index + 1 }));
-    const html = render(RecentActivity);
-    assert.equal((html.match(/Health log recorded/g) ?? []).length, 5);
-    assert.ok(html.indexOf('dateTime="2001-01-07"') < html.indexOf('dateTime="2001-01-03"'));
-    assert.doesNotMatch(html, /dateTime="2001-01-01"|dateTime="2001-01-02"/);
-    assert.match(html, /Steps: 7/);
-    noFabrication(html);
 });
 
 test("all Overview health widgets use shared semantic surfaces and readable text tokens", () => {

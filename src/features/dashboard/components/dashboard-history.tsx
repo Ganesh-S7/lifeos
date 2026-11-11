@@ -68,7 +68,7 @@ function HistoryProvider({ owner, children }: { owner?: string; children: ReactN
     const [versions, setVersions] = useState({ finance: 0, health: 0 });
     const finance = useWidgetResource("finance", owner, versions.finance);
     const measurements = useWidgetResource("measurements", owner, versions.health);
-    const summary = useDashboardResource<DashboardSummary>("/api/dashboard", owner, 0);
+    const summary = useDashboardResource<DashboardSummary>("/api/dashboard", owner, versions.finance + versions.health);
     return <HistoryContext.Provider value={{ owner, versions, finance, measurements, summary }}>
         <DashboardHeader onQuickAddSaved={(module) => setVersions((current) => ({ ...current, [module]: current[module] + 1 }))} />
         {children}

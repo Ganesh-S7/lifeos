@@ -84,6 +84,7 @@ test("dashboard summary on local MySQL", {
         assert.deepEqual(result.health.data, { hasTodayLog: false, todayMeasures: {}, highlights: [], targets: {} });
         assert.deepEqual(result.career.data, { activeApplicationCount: 0, submittedPreviousSevenDays: 0, recentApplications: [] });
         assert.deepEqual(result.goalsHabits.data, { openGoals: [], todayHabits: { pendingCount: 0, completedCount: 0, eligibleCount: 0, habits: [] } });
+        assert.deepEqual(result.recentActivity, { ok: true, data: [] });
     });
 
     const ledger = [amount("income", "100.12", today), amount("expense", "12.32", today, { isUntracked: true }),
@@ -145,17 +146,17 @@ test("dashboard summary on local MySQL", {
 
     await t.test("older Finance and Health history leaves summary query shape and size unchanged", async (sub) => {
         const past = Array.from({ length: 500 }, (_, index) => addCalendarDays("2026-01-01", -index));
-        await db.financeTransaction.createMany({ data: past.map((day) => amount("expense", "8.25", day)) });
-        await db.healthLog.createMany({ data: past.map((day) => ({ userId: owner, date: date(day), sleepMinutes: 123 })) });
+        await db.financeTransaction.createMany({ data: past.map((day) => amount("expense", "8.25", day, { recordedAt: date(day) })) });
+        await db.healthLog.createMany({ data: past.map((day) => ({ userId: owner, date: date(day), sleepMinutes: 123, createdAt: date(day) })) });
         const grown = await call();
         assert.deepEqual(grown.result, baseline.result);
         assert.equal(grown.sql.length, baseline.sql.length);
         assert.equal(grown.bytes, baseline.bytes);
         const ledgerReads = grown.sql.filter((sql) => sql.includes("finance_transactions"));
         const healthReads = grown.sql.filter((sql) => sql.includes("health_logs"));
-        assert.equal(ledgerReads.length, 2);
-        assert.ok(ledgerReads.every((sql) => /SUM\(/i.test(sql) && /GROUP BY/i.test(sql) && /`date`\s*>=/i.test(sql) && /`date`\s*<=/i.test(sql)));
-        assert.equal(healthReads.length, 2);
+        assert.equal(ledgerReads.length, 3);
+        assert.ok(ledgerReads.every((sql) => /LIMIT/i.test(sql) || (/SUM\(/i.test(sql) && /GROUP BY/i.test(sql) && /`date`\s*>=/i.test(sql) && /`date`\s*<=/i.test(sql))));
+        assert.equal(healthReads.length, 3);
         assert.ok(healthReads.every((sql) => /LIMIT/i.test(sql)));
         sub.diagnostic(`Summary SQL events ${baseline.sql.length} → ${grown.sql.length}, response ${baseline.bytes} → ${grown.bytes} bytes, elapsed ${baseline.milliseconds} → ${grown.milliseconds} ms after 500 older rows per module`);
     });

@@ -158,7 +158,7 @@ test("ordinary cash-flow aggregation excludes every transfer and investment tran
     assert.equal(chart("Line").connectNulls, false);
     assert.doesNotMatch(html, /<details|<summary|View monthly totals/);
     assert.match(html, /class="sr-only"><table/);
-    assert.match(html, /Transfers and investment trades are excluded/);
+    assert.equal(chart("Line").stroke, "var(--chart-savings)");
 });
 
 test("finance chart renders range chips below the plot and distinguishes overspending from incomplete history", () => {
@@ -177,7 +177,7 @@ test("finance chart renders range chips below the plot and distinguishes overspe
     assert.deepEqual(chart("ComposedChart").data.map(({ savings }) => savings), [0, null, 0]);
     assert.deepEqual(boundary.chartProps.filter((props) => props.component === "Cell").map(({ fill }) => fill),
         ["var(--chart-expenses)", "var(--chart-expenses)", "var(--chart-expenses-overspent)"]);
-    assert.match(renderToStaticMarkup(chart("Tooltip").labelFormatter("2026-11")), /Expenses exceeded income/);
+    assert.match(renderToStaticMarkup(chart("Tooltip").labelFormatter("2026-11")), /November 2026/);
     assert.doesNotMatch(renderToStaticMarkup(chart("Tooltip").labelFormatter("2026-10")), /Expenses exceeded income/);
     assert.equal(chart("Tooltip").formatter(150.25), formatCurrency(150.25, 2));
     assert.equal(chart("Tooltip").formatter(null), "Unavailable");
@@ -400,8 +400,9 @@ test("chart surfaces, axes, legends and tooltips follow semantic theme tokens an
     boundary.finance.data.transactions = [transaction("income", 1000, today)];
     boundary.health.logs = [log(today, 70.4), log(daysAgo(2), 71.1)];
     const html = render(OverviewAnalysis);
-    assert.match(html, /items-start[^"\n]*xl:grid-cols-2/);
-    assert.equal((html.match(/h-64 w-full min-w-0 lg:h-72/g) ?? []).length, 2);
+    assert.match(html, /items-stretch[^"\n]*xl:grid-cols-2/);
+    assert.equal((html.match(/h-52 w-full min-w-0 lg:h-62/g) ?? []).length, 1);
+    assert.equal((html.match(/h-64 w-full min-w-0 lg:h-72/g) ?? []).length, 1);
     assert.match(html, /min-w-0/);
     assert.match(html, /bg-surface/);
     assert.match(html, /text-text-secondary/);

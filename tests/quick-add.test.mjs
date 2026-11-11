@@ -149,7 +149,6 @@ const { FinanceManager } = await import("../src/features/finance/components/over
 const { AddExpenseDialog } = await import("../src/features/finance/components/expenses/add-expense-dialog.tsx");
 const { HealthLogDialog } = await import("../src/features/health/components/health-log-dialog.tsx");
 const { OverviewStats } = await import("../src/features/dashboard/components/overview-stats.tsx");
-const { RecentActivity } = await import("../src/features/dashboard/components/recent-activity.tsx");
 const { createFinanceStore, emptyFinanceData } = await import("../src/features/finance/store/finance-store-core.ts");
 // Explicit extension bypasses the UI alias boundary: this is the actual store.
 const { useHealthStore } = await import("../src/features/health/store/health-store.ts");
@@ -378,7 +377,7 @@ test("Finance dialogs block duplicate submits and closing during an in-flight sa
     }
 });
 
-test("Health reuses validation, prevents duplicates, updates Overview activity and persists via its API", async (t) => {
+test("Health reuses validation, prevents duplicates and persists logs via its API", async (t) => {
     t.mock.method(globalThis, "requestAnimationFrame", (callback) => callback(), { create: true });
     let release;
     let saved;
@@ -411,7 +410,6 @@ test("Health reuses validation, prevents duplicates, updates Overview activity a
     assert.deepEqual(boundary.feedback, [["success", "Health log saved."]]);
     assert.equal(boundary.refreshes, 1);
     assert.equal(nodes(render(Component)).some((node) => node.type === HealthLogDialog), false);
-    assert.match(text(React.createElement(RecentActivity)), /Steps: 3,210/);
     useHealthStore.getState().resetForSignedOut();
     await useHealthStore.getState().initializeForUser("user");
     assert.equal(useHealthStore.getState().logs[0].steps, 3210);
