@@ -78,9 +78,9 @@ test("preload rejects invalid explicit configuration before loading the test mod
     assert.doesNotMatch(result.stderr, /TEST_MODULE_RAN|temporary-only/);
 });
 
-test("all sixteen MySQL suites load the guard first and never load dotenv or an ordinary datasource", () => {
+test("all seventeen MySQL suites load the guard first and never load dotenv or an ordinary datasource", () => {
     const files = readdirSync(new URL("./", import.meta.url)).filter(file => file.endsWith(".mysql.test.mjs"));
-    assert.equal(files.length, 16);
+    assert.equal(files.length, 17);
     for (const file of files) {
         const source = readFileSync(new URL(file, import.meta.url), "utf8");
         assert.match(source.split("\n")[0], /import .*helpers\/mysql-test-target\.mjs/);
