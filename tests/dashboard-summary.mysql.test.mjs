@@ -1,8 +1,7 @@
+import "./helpers/mysql-test-target.mjs";
 import "./helpers/register-typescript.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { lookup } from "node:dns/promises";
 import { registerHooks } from "node:module";
 import { performance } from "node:perf_hooks";
 import test from "node:test";
@@ -12,12 +11,6 @@ import { monthlyActivityComparison } from "../src/features/finance/utils/finance
 test("dashboard summary on local MySQL", {
     skip: process.env.LIFEOS_TEST_MYSQL_DASHBOARD !== "1", timeout: 60000,
 }, async (t) => {
-    const url = new URL(process.env.DATABASE_URL ?? "");
-    assert.notEqual(process.env.NODE_ENV, "production");
-    assert.ok(url.protocol === "mysql:" && url.hostname === "localhost" && (url.port || "3306") === "3306" &&
-        url.pathname === "/lifeos" && !url.search && !url.hash);
-    for (const { address } of await lookup("localhost", { all: true })) assert.ok(["127.0.0.1", "::1"].includes(address));
-
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const { addCalendarDays, calendarStorageDate: date } = await import("../src/features/goals-habits/utils/calendar.ts");

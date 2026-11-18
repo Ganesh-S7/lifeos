@@ -1,19 +1,15 @@
+import { mysqlTestTarget } from "./helpers/mysql-test-target.mjs";
 import "./helpers/register-typescript.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 
-// Explicitly opt in only after applying the migration to the local development DB.
+// Explicitly opt in only after migrating a validated disposable database.
 test("local MySQL persists Untracked expenses and atomically recalculates tracking changes", {
     skip: process.env.LIFEOS_TEST_MYSQL_UNTRACKED_EXPENSES !== "1",
     timeout: 60_000,
 }, async () => {
-    const target = new URL(process.env.DATABASE_URL);
-    assert.notEqual(process.env.NODE_ENV, "production");
-    assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname));
-    assert.equal(target.pathname, "/lifeos");
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const { mutateTransaction } = await import("../src/features/finance/server/transaction-mutations.ts");
@@ -23,7 +19,7 @@ test("local MySQL persists Untracked expenses and atomically recalculates tracki
     const users = [randomUUID(), randomUUID()];
     try {
         const database = await clients[0].$queryRawUnsafe("SELECT DATABASE() AS name");
-        assert.equal(database[0].name, "lifeos");
+        assert.equal(database[0].name, mysqlTestTarget.database);
         for (const id of users) {
             await clients[0].user.create({ data: { id, name: "Untracked integration test", email: `${id}@example.invalid` } });
         }

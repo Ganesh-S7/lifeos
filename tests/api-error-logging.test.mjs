@@ -172,7 +172,7 @@ const operations = [
         message: "Unable to load your health data.",
     },
     {
-        method: "POST", path: "/api/health/logs", handler: logs.POST,
+        method: "POST", path: "/api/health/logs?timeZone=UTC", handler: logs.POST,
         body: { date: "2026-10-18", steps: 4000 },
         message: "Unable to save your health log.",
     },
@@ -218,7 +218,7 @@ for (const operation of operations) {
                 body: { error: "INTERNAL_SERVER_ERROR", message: operation.message },
             });
             assert.deepEqual(errors.at(-1), [
-                `[${operation.method} ${operation.path}]`,
+                `[${operation.method} ${operation.path.split("?")[0]}]`,
                 errorDiagnostics(error),
             ]);
         }

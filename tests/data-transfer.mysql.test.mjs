@@ -1,5 +1,5 @@
+import { mysqlTestTarget } from "./helpers/mysql-test-target.mjs";
 import "./helpers/transfer-fixtures.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
@@ -9,11 +9,6 @@ test("local MySQL transfer preserves precision, skips reruns, rolls back failure
     skip: process.env.LIFEOS_TEST_MYSQL_DATA_TRANSFER !== "1",
     timeout: 90_000,
 }, async () => {
-    const url = new URL(process.env.DATABASE_URL);
-    assert.notEqual(process.env.NODE_ENV, "production");
-    assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
-    assert.equal(url.pathname, "/lifeos");
-    process.env.DEBUG = "";
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { PrismaMariaDb } = await import("@prisma/adapter-mariadb");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
@@ -28,15 +23,17 @@ test("local MySQL transfer preserves precision, skips reruns, rolls back failure
     const approvedModels = contracts.models;
     const protectedModels = ["healthTargets", "user", "account", "session", "rateLimit", "bankAccount", "financeTransaction", "investment", "liability", "financialPositionSnapshot"];
     const counts = async () => Object.fromEntries(await Promise.all([...approvedModels, ...protectedModels].map(async (name) => [name, await client[name].count()])));
+    const sourceId = `transfer-source-${randomUUID()}`;
+    const sourceEmail = `${sourceId}@example.invalid`;
     try {
+        await client.user.create({ data: { id: sourceId, name: "Synthetic transfer source", email: sourceEmail } });
+        await client.healthLog.create({ data: { userId: sourceId, date: new Date("2026-10-13T00:00:00Z"), steps: 123 } });
         const baseline = await counts();
         // Read and hash the approved source fields only; never print Health values.
-        const sourceId = process.env.LIFEOS_TRANSFER_TEST_SOURCE_OWNER_ID;
-        assert.ok(sourceId, "Set the explicit approved local source owner ID for this opt-in test.");
         assert.ok(await client.user.findUnique({ where: { id: sourceId }, select: { id: true } }));
         const beforeSource = contracts.sha256(contracts.canonical(await readApprovedRecords(client, sourceId)));
         await assert.rejects(client.$transaction(async (tx) => {
-            await verifySchema(tx, "lifeos");
+            await verifySchema(tx, mysqlTestTarget.database);
             await tx.user.create({ data: { id: fixtureId, name: "Transfer rollback-only fixture", email } });
             const protectedTargets = await tx.healthTargets.create({
                 data: { id: `target-${fixtureId}`, userId: fixtureId, stepsPerDay: 123 },
@@ -98,7 +95,11 @@ test("local MySQL transfer preserves precision, skips reruns, rolls back failure
         assert.deepEqual(await counts(), baseline);
         assert.equal(contracts.sha256(contracts.canonical(await readApprovedRecords(client, sourceId))), beforeSource);
     } finally {
-        // All synthetic fixture creates roll back; no deletes or migrations.
-        await client.$disconnect();
+        // Destination creates roll back; remove only this test's synthetic source.
+        try {
+            await client.user.deleteMany({ where: { id: sourceId, email: sourceEmail } });
+        } finally {
+            await client.$disconnect();
+        }
     }
 });

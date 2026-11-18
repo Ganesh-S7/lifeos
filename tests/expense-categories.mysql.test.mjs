@@ -1,5 +1,5 @@
+import "./helpers/mysql-test-target.mjs";
 import "./helpers/register-typescript.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
@@ -10,8 +10,6 @@ test("local MySQL persists categories across clients, deduplicates races and enf
     skip: process.env.LIFEOS_TEST_MYSQL_EXPENSE_CATEGORIES !== "1",
     timeout: 60_000,
 }, async () => {
-    const target = new URL(process.env.DATABASE_URL);
-    assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname), "Use an isolated loopback MySQL database");
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const { ensureExpenseCategory, readExpenseCategories } = await import("../src/features/finance/server/expense-categories.ts");

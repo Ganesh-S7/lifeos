@@ -84,7 +84,8 @@ async function getHealthData(): Promise<HealthDataResponse> {
 async function saveHealthLog(
     input: HealthLogInput,
 ): Promise<HealthLog> {
-    const response = await fetch("/api/health/logs", {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const response = await fetch(`/api/health/logs?${new URLSearchParams({ timeZone })}`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",

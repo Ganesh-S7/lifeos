@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { validateMutationOrigin } from "@/lib/server/request-origin";
 import { errorDiagnostics } from "@/lib/server/error-diagnostics";
 import { formatUtcDateValue } from "@/lib/utils/date";
+import { timeZoneSchema } from "@/features/goals-habits/schemas/foundation-schema";
+import { viewerCalendarDate } from "@/features/goals-habits/utils/calendar";
 import type { HealthLog as HealthLogDto } from "@/features/health/types/health";
 
 export const runtime = "nodejs";
@@ -87,6 +89,7 @@ const measurementFields = [
 
 export async function POST(request: Request) {
     try {
+        const now = new Date();
         // 1. Authenticate the user.
         const session = await auth.api.getSession({
             headers: request.headers,
@@ -127,7 +130,23 @@ export async function POST(request: Request) {
             );
         }
 
+        const params = new URL(request.url).searchParams;
+        const zone = timeZoneSchema.safeParse(params.get("timeZone"));
+        if (!zone.success || params.getAll("timeZone").length !== 1) {
+            return jsonNoStore({
+                error: "INVALID_INPUT",
+                message: "Use a valid IANA timezone.",
+            }, 400);
+        }
+
         const input = parsed.data;
+        if (input.date > viewerCalendarDate(zone.data, now)) {
+            return jsonNoStore({
+                error: "INVALID_INPUT",
+                message: "Please check the health log details.",
+                details: { formErrors: [], fieldErrors: { date: ["Health logs cannot be dated in the future."] } },
+            }, 400);
+        }
 
         // 3. Require at least one health measurement.
         const hasMeasurements = measurementFields.some(
@@ -159,6 +178,10 @@ export async function POST(request: Request) {
                 },
             })
             : null;
+
+        if (input.id && !existingById) {
+            return jsonNoStore({ error: "NOT_FOUND", message: "Health log not found." }, 404);
+        }
 
         // 5. Find an existing record for the requested date.
         const existingByDate = await prisma.healthLog.findUnique({
@@ -208,6 +231,7 @@ export async function POST(request: Request) {
             ? await prisma.healthLog.update({
                 where: {
                     id: existing.id,
+                    userId,
                 },
                 data: logData,
             })

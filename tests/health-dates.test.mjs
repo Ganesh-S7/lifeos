@@ -1,7 +1,7 @@
 import "./helpers/register-typescript.mjs";
 import { sameOriginHeaders } from "./helpers/mutation-request.mjs";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { mock } from "node:test";
 import { spawnSync } from "node:child_process";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -41,6 +41,7 @@ if (process.env.LIFEOS_HEALTH_DATE_TEST_CHILD !== "1") {
         });
     }
 } else {
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T12:00:00Z") });
     const getRouteUrl = new URL("../src/app/api/health/route.ts", import.meta.url).href;
     const postRouteUrl = new URL("../src/app/api/health/logs/route.ts", import.meta.url).href;
     const dateUrl = new URL("../src/lib/utils/date.ts", import.meta.url).href;
@@ -74,7 +75,7 @@ if (process.env.LIFEOS_HEALTH_DATE_TEST_CHILD !== "1") {
                 return nextResolve(dateUrl, context);
             }
 
-            if (["@/lib/server/error-diagnostics", "@/lib/server/request-origin"].includes(specifier)) {
+            if (specifier.startsWith("@/") && !specifier.endsWith("types/health")) {
                 return nextResolve(
                     new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href,
                     context,

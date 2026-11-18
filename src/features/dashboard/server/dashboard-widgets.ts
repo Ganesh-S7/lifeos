@@ -35,7 +35,7 @@ async function readMeasurements(client: Pick<PrismaClient, "healthLog" | "health
     const date = calendarStorageDate(today);
     const fields = ["sleepMinutes", "steps", "caloriesKcal", "proteinGrams"] as const;
     const latest = (field: typeof fields[number] | "weightKg", before?: Date) => client.healthLog.findFirst({
-        where: { userId, ...(before && { date: { lt: before } }), [field]: { not: null } },
+        where: { userId, date: before ? { lt: before } : { lte: date }, [field]: { not: null } },
         orderBy: { date: "desc" }, select: measurementSelect,
     });
     const [log, configured, ...fallback] = await Promise.all([
@@ -62,8 +62,8 @@ async function readWeightTrend(client: Pick<PrismaClient, "healthLog">, userId: 
     return rows.map(({ date, weightKg }) => ({ date: calendarDateFromStorage(date), weightKg: Number(weightKg) }));
 }
 
-async function readRecentHealth(client: Pick<PrismaClient, "healthLog">, userId: string) {
-    const logs = await client.healthLog.findMany({ where: { userId }, select: recentSelect, orderBy: { date: "desc" }, take: 5 });
+async function readRecentHealth(client: Pick<PrismaClient, "healthLog">, userId: string, today: string) {
+    const logs = await client.healthLog.findMany({ where: { userId, date: { lte: calendarStorageDate(today) } }, select: recentSelect, orderBy: { date: "desc" }, take: 5 });
     return logs.map(logDto);
 }
 

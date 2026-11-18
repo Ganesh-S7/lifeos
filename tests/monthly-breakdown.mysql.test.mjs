@@ -1,5 +1,5 @@
+import "./helpers/mysql-test-target.mjs";
 import "./helpers/register-typescript.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
@@ -9,10 +9,6 @@ test("local MySQL imports idempotently and persists user-owned editable plans wi
     skip: process.env.LIFEOS_TEST_MYSQL_MONTHLY_BREAKDOWN !== "1",
     timeout: 60_000,
 }, async () => {
-    const url = new URL(process.env.DATABASE_URL);
-    assert.notEqual(process.env.NODE_ENV, "production");
-    assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
-    assert.equal(url.pathname, "/lifeos");
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const { importMonthlyHistory, readHistoricalSource } = await import("../src/features/finance/monthly/server/historical-import.ts");

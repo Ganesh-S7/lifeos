@@ -275,7 +275,7 @@ test("existing Health API/store initializes once and saved measurements feed Ove
             assert.equal(options.cache, "no-store");
             return Response.json({ logs: [saved], targets: null });
         }
-        assert.equal(url, "/api/health/logs");
+        assert.equal(url, `/api/health/logs?${new URLSearchParams({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
         assert.equal(options.method, "POST");
         saved = { ...saved, ...JSON.parse(options.body) };
         return Response.json({ log: saved });

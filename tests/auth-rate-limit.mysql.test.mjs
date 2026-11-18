@@ -1,5 +1,5 @@
+import "./helpers/mysql-test-target.mjs";
 import "./helpers/register-typescript.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomInt, randomUUID } from "node:crypto";
@@ -12,9 +12,6 @@ test("native database limiter shares atomic counters across independent MySQL cl
     skip: process.env.LIFEOS_TEST_MYSQL_RATE_LIMIT !== "1",
     timeout: 120_000,
 }, async (t) => {
-    const target = new URL(process.env.DATABASE_URL);
-    assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname),
-        "Integration tests require a loopback MySQL datasource");
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const { authOptions } = await import("../src/lib/server/auth-config.ts");

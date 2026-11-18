@@ -24,6 +24,12 @@ state.hooks = {
 
 registerHooks({
     resolve(specifier, context, nextResolve) {
+        if (context.parentURL?.endsWith("/trend-range-select.tsx") && specifier === "react") {
+            return { url: `data:text/javascript,${encodeURIComponent('export const useId = () => "test-trend-range";')}`, shortCircuit: true };
+        }
+        if (context.parentURL?.endsWith("/trend-range-select.tsx") && specifier === "./select/select") {
+            return { url: `data:text/javascript,${encodeURIComponent('export default function Select() { return null; }')}`, shortCircuit: true };
+        }
         if (context.parentURL === analyticsUrl && specifier === "react") {
             return {
                 url: `data:text/javascript,${encodeURIComponent(`
@@ -45,7 +51,11 @@ registerHooks({
             };
         }
         if (specifier.startsWith("@/")) {
-            return nextResolve(new URL(`${specifier.slice(2)}.ts`, root).href, context);
+            const file = new URL(specifier.slice(2), root);
+            for (const suffix of ["", ".tsx", ".ts", ".jsx", ".js"]) {
+                const candidate = new URL(file.href + suffix);
+                if (existsSync(candidate)) return nextResolve(candidate.href, context);
+            }
         }
         return nextResolve(specifier, context);
     },
@@ -73,7 +83,9 @@ const { HealthAnalytics } = await import(analyticsUrl);
 
 function nodes(tree) {
     if (Array.isArray(tree)) return tree.flatMap(nodes);
-    return React.isValidElement(tree) ? [tree, ...nodes(tree.props.children)] : [];
+    if (!React.isValidElement(tree)) return [];
+    const children = tree.type?.name === "TrendRangeSelect" ? tree.type(tree.props) : tree.props.children;
+    return [tree, ...nodes(children)];
 }
 
 function find(tree, name) {

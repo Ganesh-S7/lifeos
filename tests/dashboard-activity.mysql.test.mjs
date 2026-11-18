@@ -1,20 +1,13 @@
+import "./helpers/mysql-test-target.mjs";
 import "./helpers/register-typescript.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { lookup } from "node:dns/promises";
 import test from "node:test";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 
 test("unified dashboard activity uses bounded owner-scoped local MySQL reads", {
     skip: process.env.LIFEOS_TEST_MYSQL_DASHBOARD_ACTIVITY !== "1", timeout: 60000,
 }, async (t) => {
-    const target = new URL(process.env.DATABASE_URL ?? "");
-    assert.notEqual(process.env.NODE_ENV, "production");
-    assert.ok(target.protocol === "mysql:" && target.hostname === "localhost" && (target.port || "3306") === "3306" &&
-        target.pathname === "/lifeos" && !target.search && !target.hash, "Only localhost:3306/lifeos is permitted.");
-    for (const { address } of await lookup("localhost", { all: true })) assert.ok(["127.0.0.1", "::1"].includes(address));
-
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const { readRecentActivity } = await import("../src/features/dashboard/server/recent-activity.ts");

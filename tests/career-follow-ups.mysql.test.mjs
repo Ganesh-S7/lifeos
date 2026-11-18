@@ -1,8 +1,7 @@
+import "./helpers/mysql-test-target.mjs";
 import "./helpers/register-typescript.mjs";
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { lookup } from "node:dns/promises";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
@@ -11,10 +10,6 @@ import { sameOriginHeaders } from "./helpers/mutation-request.mjs";
 test("follow-up APIs and concurrency on guarded local MySQL", {
     skip: process.env.LIFEOS_TEST_MYSQL_CAREER !== "1", timeout: 60_000,
 }, async (t) => {
-    const url = new URL(process.env.DATABASE_URL ?? "");
-    assert.ok(url.protocol === "mysql:" && url.hostname === "localhost" && (url.port || "3306") === "3306" &&
-        url.pathname === "/lifeos" && !url.search && !url.hash && process.env.NODE_ENV !== "production");
-    for (const { address } of await lookup("localhost", { all: true })) assert.ok(["127.0.0.1", "::1"].includes(address));
     const { PrismaClient } = await import("../src/generated/prisma/client.ts");
     const { databaseAdapterOptions } = await import("../src/lib/server/database-config.ts");
     const { createCareerApplication, setCareerApplicationArchived, updateCareerApplication } = await import("../src/features/career/server/application-service.ts");

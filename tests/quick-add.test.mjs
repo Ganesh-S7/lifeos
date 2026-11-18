@@ -386,7 +386,7 @@ test("Health reuses validation, prevents duplicates and persists logs via its AP
     t.mock.method(globalThis, "fetch", async (url, options) => {
         if (url === "/api/health") return Response.json({ logs: saved ? [saved] : [], targets: null });
         calls++;
-        assert.equal(url, "/api/health/logs");
+        assert.equal(url, `/api/health/logs?${new URLSearchParams({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })}`);
         assert.equal(options.method, "POST");
         await waiting;
         saved = { id: "log", ...JSON.parse(options.body), createdAt: timestamp, updatedAt: timestamp };
