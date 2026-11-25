@@ -6,10 +6,10 @@ import { financeTrendRanges, type FinanceTrendRange } from "../types/finance-tre
 export function TrendRangeChips({ label, value, onChange }: {
     label: string; value: FinanceTrendRange; onChange: (value: FinanceTrendRange) => void;
 }) {
-    return <div role="group" aria-label={label} className="flex flex-wrap justify-center gap-2">
+    return <div role="group" aria-label={label} className="mx-auto grid max-w-72 grid-cols-3 gap-2 min-[390px]:grid-cols-6">
         {financeTrendRanges.map((range) => <Button key={range} size="sm"
             variant={value === range ? "primary" : "outline"} aria-pressed={value === range}
-            className="h-11 min-w-16 rounded-full px-4 text-xs sm:h-11" onClick={() => onChange(range)}>
+            className="rounded-full px-2 h-6! sm:h-6" onClick={() => onChange(range)}>
             {range}
         </Button>)}
     </div>;

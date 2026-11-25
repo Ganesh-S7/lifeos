@@ -222,11 +222,11 @@ export function WeightTrendChart({ embedded = false }: { embedded?: boolean } = 
                     <LoadError message="Unable to load your weight measurements. Please try again." onRetry={retry} />
                 ) : (
                     <SkeletonRegion label="Loading weight measurements">
-                        <ChartSkeleton className="lg:h-72" />
+                        <ChartSkeleton className="lg:h-60" />
                     </SkeletonRegion>
                 )
             ) : measurements.length < 2 ? (
-                <div className="flex min-h-48 lg:min-h-72 flex-col justify-center gap-2 text-center">
+                <div className="flex min-h-48 lg:min-h-60 flex-col justify-center gap-2 text-center">
                     <p className="text-sm font-medium text-text-primary">
                         {measurements.length === 0 ? "No weight measurements in this period" : "One weight measurement recorded"}
                     </p>
@@ -236,7 +236,7 @@ export function WeightTrendChart({ embedded = false }: { embedded?: boolean } = 
                 </div>
             ) : (
                 <>
-                    <div className="h-[clamp(12rem,58vw,17rem)] w-full min-w-0 lg:h-72">
+                    <div className="h-[clamp(12rem,58vw,17rem)] w-full min-w-0 lg:h-60">
                         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                             <LineChart
                                 data={measurements}

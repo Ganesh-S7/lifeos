@@ -174,6 +174,9 @@ test("finance chart renders range chips below the plot and distinguishes overspe
         { month: "2026-11", source: "live", income: 100, expenses: 150.25, savings: 0 },
     ];
     const html = render(IncomeExpensesChart);
+    assert.match(html, /rounded-full px-2 h-6!/);
+    assert.match(html, /max-w-72 grid-cols-3 gap-2 min-\[390px\]:grid-cols-6/);
+    assert.doesNotMatch(html, /min-w-16/);
     assert.deepEqual([...html.matchAll(/<button[^>]*aria-pressed="(?:true|false)"[^>]*>([^<]+)/g)].map(([, option]) => option), ["3M", "6M", "1Y", "2Y", "3Y", "All"]);
     assert.match(html, /data-chart="ComposedChart".*aria-label="Finance chart range".*aria-pressed="true"[^>]*>6M/);
     assert.doesNotMatch(html, /<select/);
@@ -448,7 +451,7 @@ test("chart surfaces, axes, legends and tooltips follow semantic theme tokens an
     const html = render(OverviewAnalysis);
     assert.match(html, /items-stretch[^"\n]*xl:grid-cols-2/);
     assert.equal((html.match(/h-\[clamp\(12rem,55vw,16rem\)\] w-full min-w-0 lg:h-62/g) ?? []).length, 1);
-    assert.equal((html.match(/h-\[clamp\(12rem,58vw,17rem\)\] w-full min-w-0 lg:h-72/g) ?? []).length, 1);
+    assert.equal((html.match(/h-\[clamp\(12rem,58vw,17rem\)\] w-full min-w-0 lg:h-60/g) ?? []).length, 1);
     assert.match(html, /min-w-0/);
     assert.match(html, /bg-surface/);
     assert.match(html, /text-text-secondary/);
