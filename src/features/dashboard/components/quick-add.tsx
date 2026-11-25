@@ -62,14 +62,14 @@ export function QuickAdd({ selection, onSelect, onSaved, disabled }: {
             <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={(event) => {
                 if (opening.current) { event.preventDefault(); opening.current = false; }
             }}>
-                <DropdownMenuItem className="min-h-11" onSelect={() => select("income")}>
-                    <Banknote className="size-4" aria-hidden="true" /> Add Income
-                </DropdownMenuItem>
                 <DropdownMenuItem className="min-h-11" onSelect={() => select("expense")}>
                     <ReceiptText className="size-4" aria-hidden="true" /> Add Expense
                 </DropdownMenuItem>
                 <DropdownMenuItem className="min-h-11" onSelect={() => select("health")}>
                     <HeartPulse className="size-4" aria-hidden="true" /> Log Health
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-11" onSelect={() => select("income")}>
+                    <Banknote className="size-4" aria-hidden="true" /> Add Income
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>

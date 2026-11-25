@@ -233,7 +233,8 @@ test("Quick Add menu opens, closes, lists all actions and restores trigger focus
     find(tree, "DropdownMenu").props.onOpenChange(true);
     tree = render(Component);
     assert.equal(find(tree, "DropdownMenu").props.open, true);
-    for (const label of ["Add Income", "Add Expense", "Log Health"]) assert.ok(text(tree).includes(label));
+    const actions = nodes(tree).filter((node) => node.type.name === "DropdownMenuItem").map(text);
+    assert.deepEqual(actions.map((label) => label.replace(/<[^>]+>/g, "").trim()), ["Add Expense", "Log Health", "Add Income"]);
     find(tree, "DropdownMenu").props.onOpenChange(false);
     assert.equal(find(render(Component), "DropdownMenu").props.open, false);
     let focused = false;
