@@ -23,7 +23,7 @@ export function DashboardAnalytics() {
     const desktop = useSyncExternalStore(subscribe, desktopSnapshot, () => false);
     const charts = [<SpendingOverview key="spending" embedded />, <IncomeExpensesChart key="income" embedded />, <WeightTrendChart key="weight" embedded />];
     const placement = [
-        "md:order-1 @min-[800px]:col-span-13",
+        "md:order-1 @min-[800px]:self-stretch @min-[800px]:col-span-13",
         "md:order-3 @min-[800px]:col-span-20 xl:@min-[800px]:col-span-10",
         "md:order-4 @min-[800px]:col-span-20 xl:@min-[800px]:col-span-10",
     ];
@@ -48,6 +48,6 @@ export function DashboardAnalytics() {
                 {chart}
             </div>)}
         </div>
-        <div className="min-w-0 md:order-2 md:[&>div]:h-full @min-[800px]:col-span-7"><TodayHabitsPreview /></div>
+        <div className="min-w-0 md:order-2 @min-[800px]:self-stretch @min-[800px]:col-span-7"><TodayHabitsPreview /></div>
     </div>;
 }

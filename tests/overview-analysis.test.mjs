@@ -378,11 +378,15 @@ for (const count of [5, 7, 15, 30, 50]) {
         const html = render(SpendingOverview);
         const slices = chart("Pie").data;
         assert.equal(slices.length, count);
+        assert.deepEqual(slices.map(row => row.amount), [...slices].map(row => row.amount).sort((a, b) => b - a));
         assert.match(html, new RegExp(`View all categories \\(${count}\\)`));
         assert.equal((html.match(/Custom category \d+/g) ?? []).length, Math.min(count, 6));
         const original = Object.fromEntries(slices.map(row => [row.category, row.fill]));
         const tooltip = chart("Tooltip").content({ active: true, payload: [{ payload: slices[0] }] });
         const tooltipHtml = renderToStaticMarkup(tooltip);
+        assert.match(tooltipHtml, /role="tooltip"/);
+        assert.match(tooltipHtml, /background-color:var\(--surface-elevated\);opacity:1/);
+        assert.equal(chart("Tooltip").wrapperStyle.zIndex, 30);
         assert.ok(tooltipHtml.includes(slices[0].category));
         assert.ok(tooltipHtml.includes(slices[0].fill));
         boundary.chartProps = [];
@@ -391,6 +395,19 @@ for (const count of [5, 7, 15, 30, 50]) {
         assert.deepEqual(Object.fromEntries(chart("Pie").data.map(row => [row.category, row.fill])), original);
     });
 }
+
+test('spending donut and preview use the same identity tie-breaker and preserve a dominant category', () => {
+    boundary.finance.data.transactions = ['Zebra', 'alpha', 'Beta', 'Rent'].map(category => ({
+        ...transaction('expense', category === 'Rent' ? 9999 : 10, today), category,
+    }));
+    const html = render(SpendingOverview);
+    assert.deepEqual(chart('Pie').data.map(row => row.category), ['Rent', 'alpha', 'Beta', 'Zebra']);
+    assert.ok(html.indexOf('Rent') < html.indexOf('alpha'));
+    assert.ok(html.indexOf('alpha') < html.indexOf('Beta'));
+    assert.ok(html.indexOf('Beta') < html.indexOf('Zebra'));
+    assert.match(html, /group-has-\[\[role=tooltip\]\]\/donut:invisible/);
+    assert.equal(chart('Tooltip').content({active:false,payload:[]}), null);
+});
 
 test("all four Overview stats share one supporting row and accessible contextual explanations", () => {
     boundary.finance.data.transactions = [transaction("income", 800, today), transaction("expense", 120, today)];

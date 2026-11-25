@@ -16,14 +16,14 @@ import { useDashboardSnapshot } from "./dashboard-history";
 
 type Habits = Extract<DashboardSummary["goalsHabits"], { ok: true }>["data"]["todayHabits"];
 
-function PreviewCard({ title, href, label, children }: { title: string; href: string; label: string; children: ReactNode }) {
+function PreviewCard({ title, href, label, children, fill = false }: { title: string; href: string; label: string; children: ReactNode; fill?: boolean }) {
     const heading = useId();
-    return <Card role="region" aria-labelledby={heading} className="min-w-0">
+    return <Card role="region" aria-labelledby={heading} className={`min-w-0 ${fill ? "@min-[800px]:flex @min-[800px]:h-full @min-[800px]:flex-col" : ""}`}>
         <header className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border-subtle px-4 py-1 sm:px-5">
             <h2 id={heading} className="text-sm font-semibold text-text-primary">{title}</h2>
             <Link href={href} className="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">{label}</Link>
         </header>
-        <div className="min-w-0 px-4 py-3 sm:px-5">{children}</div>
+        <div className={`min-w-0 px-4 py-3 sm:px-5 ${fill ? "@min-[800px]:flex @min-[800px]:flex-1 @min-[800px]:flex-col" : ""}`}>{children}</div>
     </Card>;
 }
 
@@ -35,7 +35,7 @@ function PreviewState({ title, error, retry }: { title: string; error?: string; 
 export function TodayHabitsPreview() {
     const { summary } = useDashboardSnapshot();
     const section = summary.data?.goalsHabits;
-    return <PreviewCard title="Today’s Habits" href={habitsPath} label="View All Habits">
+    return <PreviewCard title="Today’s Habits" href={habitsPath} label="View All Habits" fill>
         {summary.data && section?.ok ? <HabitCheckIns today={summary.data.today} preview={section.data.todayHabits}
             refreshing={summary.refreshing} refreshError={summary.error} reload={summary.retry} /> :
             <PreviewState title="today’s habits" error={summary.error ?? (section?.ok === false ? section.message : undefined)} retry={summary.retry} />}
@@ -49,17 +49,18 @@ function HabitCheckIns({ today, preview, refreshing, refreshError, reload }: {
     const [lastChanged, setLastChanged] = useState<string>();
     const pending = preview.habits.filter((habit) => habit.pending);
     const completed = preview.habits.filter((habit) => habit.completed);
-    const pendingSlots = Math.min(pending.length, completed.length ? 3 : 4);
+    const previewLimit = 3;
+    const pendingSlots = Math.min(pending.length, completed.length ? previewLimit - 1 : previewLimit);
     const take = (rows: Habits["habits"], limit: number) => {
         const pinned = rows.find((habit) => habit.id === lastChanged);
         if (!pinned || limit === 0 || rows.indexOf(pinned) < limit) return rows.slice(0, limit);
         return [...rows.slice(0, limit - 1), pinned];
     };
-    const habits = [...take(pending, pendingSlots), ...take(completed, 4 - pendingSlots)];
+    const habits = [...take(pending, pendingSlots), ...take(completed, previewLimit - pendingSlots)];
     const locked = mutation.pending || refreshing || Boolean(refreshError);
     const percent = preview.eligibleCount > 0 ? Math.min(100, Math.max(0, Math.round(preview.completedCount / preview.eligibleCount * 100))) : 0;
 
-    return <div aria-busy={mutation.pending || refreshing} className="space-y-3">
+    return <div aria-busy={mutation.pending || refreshing} className="flex flex-col gap-3 @min-[800px]:flex-1">
         {preview.eligibleCount > 0 ? <div className="space-y-2.5 rounded-lg bg-primary/5 px-3 py-2.5">
             <div aria-live="polite" className="flex flex-wrap items-baseline justify-between gap-1 text-xs text-text-secondary">
                 <strong className="font-semibold text-text-primary">{preview.completedCount} of {preview.eligibleCount} completed</strong>
@@ -94,7 +95,7 @@ function HabitCheckIns({ today, preview, refreshing, refreshError, reload }: {
                 </Link>
             </li>)}
         </ul> : null}
-        {preview.eligibleCount > habits.length && <p className="text-xs text-text-secondary">Showing {habits.length} of {preview.eligibleCount} habits.</p>}
+        {preview.eligibleCount > habits.length && <p className="text-xs text-text-secondary @min-[800px]:mt-auto">Showing {habits.length} of {preview.eligibleCount} habits.</p>}
         {mutation.error && <p role="alert" className="text-sm text-danger">{mutation.error}</p>}
         {refreshError && <LoadError message={refreshError} onRetry={reload} />}
     </div>;

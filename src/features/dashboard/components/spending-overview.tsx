@@ -9,7 +9,7 @@ import { FinanceComparison } from "@/features/finance/components/overview/financ
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
 import { formatCurrency } from "@/lib/utils/currency";
 import { financeDashboardComparison, useDashboardSnapshot, useDashboardWidget } from "./dashboard-history";
-import { spendingCategoryColours, separateCategoryNeighbours } from "../utils/category-colour";
+import { spendingCategoryColours } from "../utils/category-colour";
 
 const percentageFormatter = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 type CategorySlice = { category: string; amount: number; fill: string };
@@ -38,7 +38,7 @@ export function SpendingOverview({ embedded = false }: { embedded?: boolean } = 
     const slices = spendingCategoryColours(categories ?? []);
 
     return (
-        <Card role="region" aria-label="Spending overview" className={`min-w-0 ${embedded ? "rounded-none border-0 bg-transparent shadow-none md:h-full md:rounded-xl md:border md:bg-surface md:shadow-sm" : ""}`}>
+        <Card role="region" aria-label="Spending overview" className={`min-w-0 ${embedded ? "rounded-none border-0 bg-transparent shadow-none md:rounded-xl md:border md:bg-surface md:shadow-sm @min-[800px]:h-full" : ""}`}>
             <header className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border-subtle px-4 py-1 sm:px-5">
                 <h2 className="text-sm font-semibold text-text-primary">Spending overview</h2>
                 <Link href="/finance/expenses" className="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
@@ -71,11 +71,11 @@ export function SpendingOverview({ embedded = false }: { embedded?: boolean } = 
                             </div>
                         ) : (
                             <div className="grid min-w-0 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                                <div className="relative h-48 w-full min-w-0 sm:h-56">
+                                <div className="group/donut relative isolate h-48 w-full min-w-0 sm:h-56">
                                     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                                         <PieChart accessibilityLayer aria-label="Current month spending by category">
                                             <Pie
-                                                data={separateCategoryNeighbours(slices)}
+                                                data={slices}
                                                 dataKey="amount"
                                                 nameKey="category"
                                                 innerRadius="58%"
@@ -86,10 +86,12 @@ export function SpendingOverview({ embedded = false }: { embedded?: boolean } = 
                                                 isAnimationActive={false}
                                             />
                                             <Tooltip
+                                                wrapperStyle={{ zIndex: 30, opacity: 1 }}
                                                 formatter={(value) => formatCurrency(Number(value))}
                                                 content={({ active, payload }) => {
                                                     const item = payload?.[0]?.payload as CategorySlice | undefined;
-                                                    return active && item ? <div className="max-w-60 rounded-xl border border-border bg-surface-elevated p-3 text-xs text-text-primary shadow-sm">
+                                                    return active && item ? <div role="tooltip" className="max-w-60 rounded-xl border border-border p-3 text-xs text-text-primary"
+                                                        style={{ backgroundColor: "var(--surface-elevated)", opacity: 1, boxShadow: "var(--shadow-md)" }}>
                                                         <div className="flex items-start gap-2">
                                                             <span aria-hidden="true" className="mt-1 size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.fill }} />
                                                             <span className="wrap-anywhere">{item.category}</span>
@@ -103,13 +105,13 @@ export function SpendingOverview({ embedded = false }: { embedded?: boolean } = 
                                                     borderRadius: 12,
                                                     color: "var(--text-primary)",
                                                     fontSize: 12,
-                                                    boxShadow: "none",
+                                                    boxShadow: "var(--shadow-md)",
                                                 }}
                                                 itemStyle={{ color: "var(--text-primary)" }}
                                             />
                                         </PieChart>
                                     </ResponsiveContainer>
-                                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
+                                    <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center group-has-[[role=tooltip]]/donut:invisible" aria-hidden="true" data-donut-centre>
                                         <span className="text-xl font-semibold text-text-primary">{categories.length}</span>
                                         <span className="text-xs text-text-secondary">{categories.length === 1 ? "category" : "categories"}</span>
                                     </div>

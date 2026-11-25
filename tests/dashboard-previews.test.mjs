@@ -74,12 +74,20 @@ beforeEach(() => {
     } };
 });
 
-test("today’s habits show four rows, pending first, with exact counts and detail links", () => {
+test("today’s habits show three rows, pending first, with exact counts and detail links", () => {
     const html = render(TodayHabitsPreview);
-    assert.match(html, /2 of 9 completed.*7 remaining · 22%.*Showing 4 of 9 habits/);
-    assert.deepEqual([...html.matchAll(/aria-label="Habit ([A-Z]) completed today"/g)].map(([, id]) => id), ["B", "C", "D", "A"]);
+    assert.match(html, /2 of 9 completed.*7 remaining · 22%.*Showing 3 of 9 habits/);
+    assert.deepEqual([...html.matchAll(/aria-label="Habit ([A-Z]) completed today"/g)].map(([, id]) => id), ["B", "C", "A"]);
     assert.match(html, /href="\/goals-habits\/habits\/B".*0 of 2 this week/);
     assert.match(html, /href="\/goals-habits\/habits"[^>]*>View All Habits/);
+});
+
+test('only the habit card fills the two-column desktop row and anchors its preview count', () => {
+    const html = render(TodayHabitsPreview);
+    assert.match(html, /@min-\[800px\]:h-full/);
+    assert.match(html, /@min-\[800px\]:flex-1/);
+    assert.match(html, /@min-\[800px\]:mt-auto">Showing 3 of 9 habits/);
+    assert.doesNotMatch(render(OpenGoalsPreview), /@min-\[800px\]:h-full/);
 });
 
 test("today’s habit rows always show schedule or weekly metadata beside a separate checkbox", () => {
@@ -113,17 +121,17 @@ test("inline check-in and undo use the existing endpoint and keep the changed ha
     const checkbox = () => {
         const child = TodayHabitsPreview().props.children;
         const list = child.type(child.props).props.children[1];
-        return list.props.children.find((row) => row.key === "D").props.children[0];
+        return list.props.children.find((row) => row.key === "C").props.children[0];
     };
     checkbox().props.onClick();
     await boundary.write;
-    boundary.state.summary.data.goalsHabits.data.todayHabits.habits[3] = habit("D", true);
+    boundary.state.summary.data.goalsHabits.data.todayHabits.habits[2] = habit("C", true);
     assert.equal(checkbox().props["aria-checked"], true);
     checkbox().props.onClick();
     await boundary.write;
     assert.deepEqual(fetch.mock.calls.map(({ arguments: [path, options] }) => [path, options.method, JSON.parse(options.body).confirmBackdate]), [
-        [`/api/goals-habits/habits/D/completions/${today}`, "PUT", false],
-        [`/api/goals-habits/habits/D/completions/${today}`, "DELETE", false],
+        [`/api/goals-habits/habits/C/completions/${today}`, "PUT", false],
+        [`/api/goals-habits/habits/C/completions/${today}`, "DELETE", false],
     ]);
     assert.equal(boundary.reloads, 2);
 });
@@ -165,3 +173,14 @@ test("Career links, true zeroes and empty goals stay distinct from loading and p
     assert.match(render(CareerSnapshot), /Loading Career snapshot/);
     assert.doesNotMatch(render(CareerSnapshot), /Active applications/);
 });
+
+for (const count of [0,3,6,15]) {
+ test(`habit preview is bounded to three of ${count} habits and retains exact total progress`, () => {
+  const preview=boundary.state.summary.data.goalsHabits.data.todayHabits;
+  Object.assign(preview,{eligibleCount:count,pendingCount:count,completedCount:0,habits:Array.from({length:count},(_,i)=>habit(String(i)))});
+  const html=render(TodayHabitsPreview);
+  assert.equal((html.match(/role="checkbox"/g)||[]).length,Math.min(3,count));
+  if(count>3)assert.ok(html.includes('Showing 3 of '+count+' habits.'));
+  else assert.doesNotMatch(html,/Showing 3 of/);
+ });
+}

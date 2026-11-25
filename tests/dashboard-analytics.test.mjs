@@ -47,5 +47,7 @@ test("mobile analytics defaults to Spending with labelled tabs and one instance 
     for (const control of controls) assert.ok(html.includes(`id="${control}"`));
     assert.match(html, /md:contents/);
     assert.match(html, /md:order-2/);
+    assert.match(html, /md:order-2 @min-\[800px\]:self-stretch/);
+    assert.doesNotMatch(html, /\[&gt;div\]:h-full/);
     hooks.deregister();
 });

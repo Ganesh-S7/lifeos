@@ -1,7 +1,7 @@
 import './helpers/register-typescript.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const { categoryColour, separateCategoryNeighbours, spendingCategoryColours } = await import('../src/features/dashboard/utils/category-colour.ts');
+const { categoryColour, spendingCategoryColours } = await import('../src/features/dashboard/utils/category-colour.ts');
 const { builtInExpenseCategories } = await import('../src/features/finance/utils/expense-categories.ts');
 
 const categories = count => Array.from({ length: count }, (_, index) => ({ category: `Category ${index}`, amount: count - index }));
@@ -38,22 +38,7 @@ for (const count of [7, 15, 30, 50]) {
             assert.equal(colour.fill, `light-dark(${colour.light}, ${colour.dark})`);
         }
     });
-    test(`${count} donut entries preserve all data and separate neighbouring hues without recolouring`, () => {
-        const rows = categories(count), before = structuredClone(rows);
-        const ordered = separateCategoryNeighbours(rows);
-        assert.deepEqual(rows, before);
-        assert.equal(new Set(ordered.map(row => row.category)).size, count);
-        assert.deepEqual(mapping(ordered), mapping(rows));
-        assert.deepEqual(separateCategoryNeighbours([...rows].reverse()).map(row => row.category), count <= 3
-            ? [...rows].reverse().map(row => row.category) : ordered.map(row => row.category));
-        if (count > 7) {
-            const gaps = ordered.map((row, index) => {
-                const gap = Math.abs(categoryColour(row.category).hue - categoryColour(ordered[(index + 1) % count].category).hue);
-                return Math.min(gap, 360 - gap);
-            });
-            assert.ok(gaps.reduce((a, b) => a + b, 0) / count > 100);
-        }
-    });
+
 }
 
 for (const count of [7, 15, 30, 50]) {
@@ -65,9 +50,7 @@ for (const count of [7, 15, 30, 50]) {
             'var(--chart-income)', 'var(--chart-category-brand-2)', 'var(--chart-category-brand-3)',
         ]);
         assert.deepEqual(spendingCategoryColours([...rows].reverse()), projected);
-        const reordered = separateCategoryNeighbours(projected);
-        assert.deepEqual(Object.fromEntries(reordered.map(row => [row.category, row.fill])),
-            Object.fromEntries(projected.map(row => [row.category, row.fill])));
+        assert.deepEqual(projected.map(row => row.amount), [...rows].sort((a,b)=>b.amount-a.amount).map(row=>row.amount));
         for (const row of projected) {
             assert.ok(contrast(row.light, '#f5f5f5') >= 3);
             assert.ok(contrast(row.dark, '#10151c') >= 3);
@@ -80,3 +63,15 @@ for (const count of [7, 15, 30, 50]) {
         assert.deepEqual(spendingCategoryColours(tied), spendingCategoryColours(tied.reverse()));
     });
 }
+
+test('spending order handles empty, equal amounts and one dominant category without mutating data', () => {
+    assert.deepEqual(spendingCategoryColours([]), []);
+    const tied = [{category:'Zebra',amount:10},{category:'alpha',amount:10},{category:'Beta',amount:10}];
+    assert.deepEqual(spendingCategoryColours(tied).map(row=>row.category), ['alpha','Beta','Zebra']);
+    const dominant = [...tied,{category:'Rent',amount:99999}];
+    const before = structuredClone(dominant);
+    const projected = spendingCategoryColours(dominant);
+    assert.equal(projected[0].category,'Rent');
+    assert.equal(projected[0].fill,'var(--chart-income)');
+    assert.deepEqual(dominant,before);
+});

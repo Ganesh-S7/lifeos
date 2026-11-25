@@ -83,16 +83,3 @@ export function spendingCategoryColours<T extends { category: string; amount: nu
             return { ...item, ...colour };
         });
 }
-
-/** Separate neighbouring hues by changing only donut order, never their colours.
- * The ranked category list stays untouched. This also avoids palette cycling.
- */
-export function separateCategoryNeighbours<T extends { category: string; hue?: number }>(categories: readonly T[]): T[] {
-    if (categories.length <= 3) return [...categories];
-    const ordered = [...categories].sort((a, b) => (a.hue ?? categoryColour(a.category).hue) - (b.hue ?? categoryColour(b.category).hue)
-        || a.category.localeCompare(b.category, "en"));
-    const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
-    let step = Math.floor(ordered.length / 2);
-    while (gcd(step, ordered.length) !== 1) step++;
-    return ordered.map((_, index) => ordered[index * step % ordered.length]);
-}
