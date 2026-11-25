@@ -1,6 +1,7 @@
 import { formatMonthlyMoney } from "../format";
 import { breakdownColumns, categoryAmount, monthLabel, type MonthlyRow } from "../calculations";
 import { sumMoney, type MonthlyBreakdownData } from "../contracts";
+import { CategoryIcon } from "../../components/category-icon";
 
 export function MonthlyTable({ data, rows }: { data: MonthlyBreakdownData; rows: MonthlyRow[] }) {
     const columns = breakdownColumns(data, rows);
@@ -25,7 +26,14 @@ export function MonthlyTable({ data, rows }: { data: MonthlyBreakdownData; rows:
                     <thead>
                         <tr>
                             {["Month", ...columns, "TOTAL", "INCOME", "LEFT"].map((name, index) => (
-                                <th key={name} scope="col" className={`sticky top-0 border-b border-border bg-surface-elevated px-4 py-3 font-semibold text-text-primary ${index === 0 ? "left-0 z-30 min-w-36 text-left" : "z-20 min-w-28 text-right"}`}>{name}</th>
+                                <th key={name} scope="col" className={`sticky top-0 border-b border-border bg-surface-elevated px-4 py-3 font-semibold text-text-primary ${index === 0 ? "left-0 z-30 min-w-36 text-left" : "z-20 min-w-28 text-right"}`}>
+                                    {index > 0 && index <= columns.length ? (
+                                        <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                            <CategoryIcon category={name} className="size-4 text-text-secondary" />
+                                            {name}
+                                        </span>
+                                    ) : name}
+                                </th>
                             ))}
                         </tr>
                     </thead>

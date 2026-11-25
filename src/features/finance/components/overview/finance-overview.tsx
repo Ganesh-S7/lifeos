@@ -16,6 +16,7 @@ import { ChartPanel, ChartSwitcher } from "@/components/ui/chart-switcher";
 import { FinanceCharts } from "./finance-charts";
 import { FinanceOverviewSkeleton } from "./finance-overview-skeleton";
 import { FinanceRefreshNotice } from "../finance-refresh-notice";
+import { CategoryBadge } from "../category-badge";
 import { FinanceComparison } from "./finance-comparison";
 import { FinanceManager, type ManagerKind } from "./finance-manager";
 import { ManageFinancesDialog, type FinanceSection } from "./manage-finances-dialog";
@@ -335,7 +336,12 @@ function FinanceOverviewContent() {
                                 <div key={item.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 py-3 sm:flex sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
                                     <div className="min-w-0 max-w-full break-words">
                                         <p className="text-sm font-medium text-text-primary">{item.description}</p>
-                                        <p className="text-xs capitalize text-text-secondary">{item.type.replaceAll("_", " ")}{item.isUntracked ? " · Untracked" : ""} · {formatDateDisplay(item.date)}</p>
+                                        <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs text-text-secondary">
+                                            <span className="capitalize">{item.type.replaceAll("_", " ")}{item.isUntracked ? " · Untracked" : ""}</span>
+                                            {item.category?.trim() && <><span aria-hidden="true">·</span><CategoryBadge category={item.category} /></>}
+                                            <span aria-hidden="true">·</span>
+                                            <span>{formatDateDisplay(item.date)}</span>
+                                        </div>
                                     </div>
                                     <div className="grid max-w-40 grid-cols-2 items-center gap-x-2 gap-y-1 sm:flex sm:max-w-full sm:flex-wrap sm:gap-3">
                                         <span className="col-span-2 break-words text-right text-sm font-semibold tabular-nums text-text-primary">

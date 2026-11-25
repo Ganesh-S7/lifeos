@@ -10,6 +10,7 @@ import { FinanceRefreshNotice } from "@/features/finance/components/finance-refr
 import { formatCurrency } from "@/lib/utils/currency";
 import { financeDashboardComparison, useDashboardSnapshot, useDashboardWidget } from "./dashboard-history";
 import { spendingCategoryColours } from "../utils/category-colour";
+import { CategoryIcon } from "@/features/finance/components/category-icon";
 
 const percentageFormatter = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 type CategorySlice = { category: string; amount: number; fill: string };
@@ -20,7 +21,10 @@ function CategoryList({ items, total, label }: { items: CategorySlice[]; total: 
             <span className="mt-[3px] size-2.5 shrink-0 rounded-sm ring-1 ring-inset ring-black/10 dark:ring-white/15"
                 style={{ backgroundColor: item.fill }} aria-hidden="true" />
             <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <span className="min-w-0 wrap-anywhere text-text-secondary">{item.category}</span>
+                <span className="inline-flex min-w-0 items-start gap-1.5 text-text-secondary">
+                    <CategoryIcon category={item.category} className="mt-px" />
+                    <span className="min-w-0 wrap-anywhere">{item.category}</span>
+                </span>
                 <span className="min-w-0 wrap-anywhere tabular-nums text-text-primary">
                     {formatCurrency(item.amount)}
                     <span className="ml-2 text-text-muted">{percentageFormatter.format(total > 0 ? item.amount / total * 100 : 0)}%</span>

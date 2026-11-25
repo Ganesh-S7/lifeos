@@ -16,8 +16,13 @@ globalThis[Symbol.for(key)] = boundary;
 const ref = `globalThis[Symbol.for(${JSON.stringify(key)})]`;
 const root = new URL("../src/", import.meta.url);
 const stubs = {
+    "../../store/finance-store": `export function useFinance() { return ${ref}.state; } export const financeActions = {};`,
+    "./finance-manager": "export function FinanceManager(){return null;}",
+    "./manage-finances-dialog": "export function ManageFinancesDialog(){return null;}",
+    "./net-worth-breakdown-dialog": "export function NetWorthBreakdownDialog(){return null;}",
+    "@/lib/notifications": "export const notify = {};",
     "./dashboard-history": dashboardWidgetStub(`${ref}.state`),
-    "@/features/finance/store/finance-store": `export function useFinance() { return ${ref}.state; }`,
+    "@/features/finance/store/finance-store": `export function useFinance() { return ${ref}.state; } export const financeActions = {};`,
     "@/lib/auth-client": `export const authClient = {
         useSession() { return { data: { user: { id: 'finance-render-user' } }, isPending: false }; }
     };`,
@@ -31,6 +36,7 @@ const stubs = {
         return React.createElement('a', {href}, children);
     }`,
     "@/components/ui": `import React from 'react';
+        export function DeleteModal(){return null;}
         export function Card({children}) { return React.createElement('div', null, children); }
         export function Button({children, onClick}) { return React.createElement('button', {onClick}, children); }
         export function InfoTooltip({children}) { return React.createElement("span", {className: "sr-only"}, children); }
@@ -39,7 +45,7 @@ const stubs = {
         }
         export function Skeleton() { return React.createElement('span', null, 'Loading'); }
         export function SkeletonRegion({children, label}) { return React.createElement('div', null, label, children); }
-        export const ChartSkeleton = Skeleton;
+        export const ChartSkeleton = Skeleton; export const ListSkeleton = Skeleton; export const StatCardsSkeleton = Skeleton;
         export function LoadError({message}) { return React.createElement('div', null, message, ' Retry'); }
     `,
 };
@@ -78,6 +84,7 @@ registerHooks({
         return nextLoad(url, context);
     },
 });
+const { FinanceOverview } = await import("../src/features/finance/components/overview/finance-overview.tsx");
 const { OverviewStats } = await import("../src/features/dashboard/components/overview-stats.tsx");
 const { SpendingOverview } = await import("../src/features/dashboard/components/spending-overview.tsx");
 const { FinanceCharts } = await import("../src/features/finance/components/overview/finance-charts.tsx");
@@ -140,4 +147,27 @@ test("empty chart history renders honest empty states instead of chart samples",
 
 test("the dashboard no longer ships the fabricated shared data source", () => {
     assert.equal(existsSync(new URL("../src/features/dashboard/data/mock-data.ts", import.meta.url)), false);
+});
+
+
+test("recent transactions show semantic violet category badges while preserving missing-category and untracked details", () => {
+    state();
+    boundary.state.data.transactions = [
+        {id:'one',type:'expense',description:'Fixture laundry',amount:100,date:'2026-11-25',recordedAt:'2026-11-25T12:00:00Z',category:'Laundry',isUntracked:true},
+        {id:'two',type:'income',description:'Fixture income',amount:500,date:'2026-11-25',recordedAt:'2026-11-25T11:00:00Z'},
+        {id:'three',type:'expense',description:'Fixture custom',amount:25,date:'2026-11-25',recordedAt:'2026-11-25T10:00:00Z',category:'New category'},
+        {id:'four',type:'expense',description:'Fixture blank',amount:5,date:'2026-11-25',recordedAt:'2026-11-25T09:00:00Z',category:'   '},
+    ];
+    const html = render(FinanceOverview);
+    const recent = html.slice(html.indexOf('Recent transactions'));
+    assert.match(recent,/lucide-washing-machine/);
+    assert.match(recent,/lucide-tag/);
+    assert.equal((recent.match(/bg-primary-subtle text-primary/g)||[]).length,2);
+    assert.match(recent,/Expense|expense/);
+    assert.match(recent,/Untracked/);
+    assert.match(recent,/25 Nov 2026/);
+    assert.match(recent,/Fixture income/);
+    assert.match(recent,/Fixture blank/);
+    assert.ok(recent.includes(formatCurrency(100)));
+    assert.ok(recent.includes(formatCurrency(500)));
 });

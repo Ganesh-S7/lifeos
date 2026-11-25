@@ -1,24 +1,16 @@
 import { MoreHorizontal, Pencil, Search, Trash2 } from "lucide-react";
 
-import { Badge, Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, IconButton } from "@/components/ui";
+import { Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, IconButton } from "@/components/ui";
 import type { Expense } from "../../types/expense";
 import { formatDateDisplay } from "@/lib/utils/date";
 import { formatCurrency } from "@/lib/utils/currency";
+import { CategoryBadge } from "../category-badge";
 
 interface ExpensesTableProps {
     expenses: Expense[];
     onEdit: (expense: Expense) => void;
     onDelete: (expense: Expense) => void;
 }
-
-const categoryVariants = {
-    Food: "success",
-    Shopping: "brand",
-    Transport: "info",
-    Bills: "warning",
-    Health: "success",
-    Entertainment: "brand",
-} as const;
 
 interface ExpenseActionsProps {
     expense: Expense;
@@ -130,11 +122,6 @@ export function ExpensesTable({
 
                     <tbody className="divide-y divide-border-subtle">
                         {expenses.map((expense) => {
-                            const variant =
-                                categoryVariants[
-                                expense.category as keyof typeof categoryVariants
-                                ] ?? "neutral";
-
                             return (
                                 <tr
                                     key={expense.id}
@@ -155,7 +142,7 @@ export function ExpensesTable({
                                     </td>
 
                                     <td className="px-5 py-3.5">
-                                        <Badge variant={variant}>{expense.category}</Badge>
+                                        <CategoryBadge category={expense.category} />
                                     </td>
 
                                     <td className="px-5 py-3.5 text-xs text-text-secondary">
@@ -189,11 +176,6 @@ export function ExpensesTable({
             {/* Mobile */}
             <div className="divide-y divide-border-subtle lg:hidden">
                 {expenses.map((expense) => {
-                    const variant =
-                        categoryVariants[
-                        expense.category as keyof typeof categoryVariants
-                        ] ?? "neutral";
-
                     return (
                         <div
                             key={expense.id}
@@ -205,9 +187,7 @@ export function ExpensesTable({
                                 </p>
 
                                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                                    <Badge variant={variant}>
-                                        {expense.category}
-                                    </Badge>
+                                    <CategoryBadge category={expense.category} />
 
                                     <span className="text-xs text-text-muted">
                                         {formatDateDisplay(expense.date)}
