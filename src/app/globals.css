@@ -3,6 +3,11 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@keyframes dashboard-analytics-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* Sonner follows LifeOS tokens, including explicit theme changes. */
 [data-sonner-toaster][data-sonner-theme].lifeos-toaster {
   --normal-bg: var(--surface-elevated);

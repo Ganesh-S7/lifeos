@@ -4,34 +4,44 @@ import Link from "next/link";
 import { ReceiptText } from "lucide-react";
 import { Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FinanceComparison } from "@/features/finance/components/overview/finance-comparison";
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
 import { formatCurrency } from "@/lib/utils/currency";
 import { financeDashboardComparison, useDashboardSnapshot, useDashboardWidget } from "./dashboard-history";
+import { categoryColour, separateCategoryNeighbours } from "../utils/category-colour";
 
-const categoryColors = [
-    "var(--chart-income)",
-    "var(--chart-expenses)",
-    "var(--chart-category-3)",
-    "var(--chart-category-4)",
-    "var(--chart-category-5)",
-    "var(--chart-category-6)",
-    "var(--chart-category-7)",
-];
 const percentageFormatter = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
+type CategorySlice = { category: string; amount: number; fill: string };
 
-export function SpendingOverview() {
+function CategoryList({ items, total, label }: { items: CategorySlice[]; total: number; label: string }) {
+    return <ul aria-label={label} className="min-w-0 space-y-3">
+        {items.map((item) => <li key={item.category} className="flex items-start gap-2.5 text-xs">
+            <span className="mt-[3px] size-2.5 shrink-0 rounded-sm ring-1 ring-inset ring-black/10 dark:ring-white/15"
+                style={{ backgroundColor: item.fill }} aria-hidden="true" />
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span className="min-w-0 wrap-anywhere text-text-secondary">{item.category}</span>
+                <span className="min-w-0 wrap-anywhere tabular-nums text-text-primary">
+                    {formatCurrency(item.amount)}
+                    <span className="ml-2 text-text-muted">{percentageFormatter.format(total > 0 ? item.amount / total * 100 : 0)}%</span>
+                </span>
+            </div>
+        </li>)}
+    </ul>;
+}
+
+export function SpendingOverview({ embedded = false }: { embedded?: boolean } = {}) {
     const { data: categories, error, refreshing, retry } = useDashboardWidget("spending", "finance");
     const { finance: { data: finance } } = useDashboardSnapshot();
     const now = new Date();
     const total = categories?.reduce((sum, item) => sum + item.amount, 0) ?? 0;
-    const slices = categories?.map((item, index) => ({
+    const slices = categories?.map((item) => ({
         ...item,
-        fill: categoryColors[index % categoryColors.length],
+        fill: categoryColour(item.category).fill,
     })) ?? [];
 
     return (
-        <Card role="region" aria-label="Spending overview" className="min-w-0">
+        <Card role="region" aria-label="Spending overview" className={`min-w-0 ${embedded ? "rounded-none border-0 bg-transparent shadow-none md:h-full md:rounded-xl md:border md:bg-surface md:shadow-sm" : ""}`}>
             <header className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border-subtle px-4 py-1 sm:px-5">
                 <h2 className="text-sm font-semibold text-text-primary">Spending overview</h2>
                 <Link href="/finance/expenses" className="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
@@ -68,18 +78,28 @@ export function SpendingOverview() {
                                     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                                         <PieChart accessibilityLayer aria-label="Current month spending by category">
                                             <Pie
-                                                data={slices}
+                                                data={separateCategoryNeighbours(slices)}
                                                 dataKey="amount"
                                                 nameKey="category"
                                                 innerRadius="58%"
                                                 outerRadius="85%"
-                                                paddingAngle={2}
+                                                paddingAngle={categories.length > 15 ? 0 : 1}
                                                 stroke="var(--surface)"
-                                                strokeWidth={2}
+                                                strokeWidth={1.5}
                                                 isAnimationActive={false}
                                             />
                                             <Tooltip
                                                 formatter={(value) => formatCurrency(Number(value))}
+                                                content={({ active, payload }) => {
+                                                    const item = payload?.[0]?.payload as CategorySlice | undefined;
+                                                    return active && item ? <div className="max-w-60 rounded-xl border border-border bg-surface-elevated p-3 text-xs text-text-primary shadow-sm">
+                                                        <div className="flex items-start gap-2">
+                                                            <span aria-hidden="true" className="mt-1 size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.fill }} />
+                                                            <span className="wrap-anywhere">{item.category}</span>
+                                                        </div>
+                                                        <p className="mt-1 tabular-nums">{formatCurrency(item.amount)} · {percentageFormatter.format(total > 0 ? item.amount / total * 100 : 0)}%</p>
+                                                    </div> : null;
+                                                }}
                                                 contentStyle={{
                                                     backgroundColor: "var(--surface-elevated)",
                                                     border: "1px solid var(--border)",
@@ -97,22 +117,24 @@ export function SpendingOverview() {
                                         <span className="text-xs text-text-secondary">{categories.length === 1 ? "category" : "categories"}</span>
                                     </div>
                                 </div>
-                                <ul aria-label="Spending category totals" className="min-w-0 space-y-2.5">
-                                    {slices.map((item) => (
-                                        <li key={item.category} className="flex items-start gap-2.5 text-xs">
-                                            <span className="mt-[3px] size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.fill }} aria-hidden="true" />
-                                            <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                                <span className="min-w-0 wrap-anywhere text-text-secondary">{item.category}</span>
-                                                <span className="min-w-0 wrap-anywhere tabular-nums text-text-primary">
-                                                    {formatCurrency(item.amount)}
-                                                    <span className="ml-2 text-text-muted">
-                                                        {percentageFormatter.format(item.amount / total * 100)}%
-                                                    </span>
-                                                </span>
+                                <div className="min-w-0 space-y-3">
+                                    <CategoryList items={slices.slice(0, 6)} total={total} label="Spending category totals" />
+                                    <Dialog>
+                                        <DialogTrigger className="inline-flex min-h-11 items-center rounded-md px-1 text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                                            View all categories ({categories.length})
+                                        </DialogTrigger>
+                                        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden">
+                                            <DialogHeader>
+                                                <DialogTitle>Spending by category</DialogTitle>
+                                                <DialogDescription>All {categories.length} categories · current month through today. Amounts and percentages of {formatCurrency(total)}.</DialogDescription>
+                                            </DialogHeader>
+                                            <div className="mt-5 min-h-0 overflow-y-auto overscroll-contain pr-2 pb-1" tabIndex={0} role="region" aria-label="All spending categories">
+                                                <FinanceRefreshNotice message={error ? "Saved records retained. Unable to refresh spending." : ""} refreshing={refreshing} onRetry={retry} />
+                                                <CategoryList items={slices} total={total} label="All spending category totals" />
                                             </div>
-                                        </li>
-                                    ))}
-                                </ul>
+                                        </DialogContent>
+                                    </Dialog>
+                                </div>
                             </div>
                         )}
                     </>

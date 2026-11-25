@@ -47,6 +47,7 @@ function AnalysisCard({
     linkLabel,
     anchor,
     children,
+    embedded = false,
 }: {
     title: string;
     description: string;
@@ -54,11 +55,12 @@ function AnalysisCard({
     linkLabel: string;
     anchor: Ref<HTMLDivElement>;
     children: ReactNode;
+    embedded?: boolean;
 }) {
     const titleId = useId();
 
     return (
-        <Card role="region" aria-labelledby={titleId} className="min-w-0 h-full overflow-hidden p-4 sm:p-5">
+        <Card role="region" aria-labelledby={titleId} className={`min-w-0 h-full overflow-hidden p-4 sm:p-5 ${embedded ? "rounded-none border-0 bg-transparent shadow-none md:rounded-xl md:border md:bg-surface md:shadow-sm" : ""}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h2 id={titleId} className="text-sm font-semibold text-text-primary">{title}</h2>
@@ -73,7 +75,7 @@ function AnalysisCard({
     );
 }
 
-export function IncomeExpensesChart() {
+export function IncomeExpensesChart({ embedded = false }: { embedded?: boolean } = {}) {
     const [range, setRange] = useState<FinanceTrendRange>(defaultFinanceTrendRange);
     const { data: points, error, refreshing, retry, anchor } = useDashboardWidget("financeTrend", "finance", true, range);
 
@@ -84,6 +86,7 @@ export function IncomeExpensesChart() {
             href="/finance"
             linkLabel="View Finance"
             anchor={anchor}
+            embedded={embedded}
         >
             {!points ? (
                 error ? (
@@ -202,7 +205,7 @@ export function IncomeExpensesChart() {
                         size="sm"
                         variant={range === option ? "primary" : "outline"}
                         aria-pressed={range === option}
-                        className="rounded-full px-2 h-6! sm:h-6"
+                        className="min-h-11 rounded-full px-2 sm:min-h-6"
                         onClick={() => setRange(option)}
                     >
                         {option}
@@ -213,7 +216,7 @@ export function IncomeExpensesChart() {
     );
 }
 
-export function WeightTrendChart() {
+export function WeightTrendChart({ embedded = false }: { embedded?: boolean } = {}) {
     const { data: measurements, error, retry, anchor } = useDashboardWidget("weightTrend", "health", true);
 
     return (
@@ -223,6 +226,7 @@ export function WeightTrendChart() {
             href="/health"
             linkLabel="View Health"
             anchor={anchor}
+            embedded={embedded}
         >
             {!measurements || error ? (
                 error ? (

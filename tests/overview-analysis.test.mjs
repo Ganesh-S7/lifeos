@@ -61,7 +61,7 @@ registerHooks({
                 ? new URL(specifier, context.parentURL)
                 : null;
         if (file) {
-            for (const extension of [".ts", ".tsx"]) {
+            for (const extension of [".ts", ".tsx", "/index.ts", "/index.tsx"]) {
                 if (existsSync(new URL(file.href + extension))) return nextResolve(file.href + extension, context);
             }
         }
@@ -362,6 +362,28 @@ test("spending donut keeps empty, loading and API-failure states honest and retr
     assert.equal(boundary.financeRetries, 1);
     assert.equal(chart("Pie"), undefined);
 });
+
+for (const count of [5, 7, 15, 30, 50]) {
+    test(`spending previews at most six rows while retaining all ${count} categories and stable identity colours`, () => {
+        boundary.finance.data.transactions = Array.from({ length: count }, (_, index) => ({
+            ...transaction("expense", count - index, today), category: `Custom category ${String(index).padStart(2, "0")}`,
+        }));
+        const html = render(SpendingOverview);
+        const slices = chart("Pie").data;
+        assert.equal(slices.length, count);
+        assert.match(html, new RegExp(`View all categories \\(${count}\\)`));
+        assert.equal((html.match(/Custom category \d+/g) ?? []).length, Math.min(count, 6));
+        const original = Object.fromEntries(slices.map(row => [row.category, row.fill]));
+        const tooltip = chart("Tooltip").content({ active: true, payload: [{ payload: slices[0] }] });
+        const tooltipHtml = renderToStaticMarkup(tooltip);
+        assert.ok(tooltipHtml.includes(slices[0].category));
+        assert.ok(tooltipHtml.includes(slices[0].fill));
+        boundary.chartProps = [];
+        boundary.finance.data.transactions.reverse().forEach((row, index) => { row.amount = index + 10; });
+        render(SpendingOverview);
+        assert.deepEqual(Object.fromEntries(chart("Pie").data.map(row => [row.category, row.fill])), original);
+    });
+}
 
 test("all four Overview stats share one supporting row and accessible contextual explanations", () => {
     boundary.finance.data.transactions = [transaction("income", 800, today), transaction("expense", 120, today)];

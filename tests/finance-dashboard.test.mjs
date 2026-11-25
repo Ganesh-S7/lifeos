@@ -53,14 +53,14 @@ registerHooks({
         }
         if (specifier.startsWith("@/")) {
             const file = new URL(specifier.slice(2), root);
-            for (const extension of [".ts", ".tsx"]) {
+            for (const extension of [".ts", ".tsx", "/index.ts", "/index.tsx"]) {
                 const url = file.href + extension;
                 if (existsSync(new URL(url))) return nextResolve(url, context);
             }
         }
         if (specifier.startsWith(".") && context.parentURL?.startsWith(root.href)) {
             const file = new URL(specifier, context.parentURL);
-            for (const extension of [".ts", ".tsx"]) {
+            for (const extension of [".ts", ".tsx", "/index.ts", "/index.tsx"]) {
                 if (existsSync(new URL(file.href + extension))) {
                     return nextResolve(file.href + extension, context);
                 }
