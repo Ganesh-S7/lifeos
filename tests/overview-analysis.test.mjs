@@ -26,6 +26,7 @@ const chartNames = [
     "Bar", "ComposedChart", "CartesianGrid", "Cell", "Legend", "Line", "LineChart",
     "ResponsiveContainer", "Tooltip", "XAxis", "YAxis", "Pie", "PieChart",
 ];
+const reactURL = JSON.stringify(import.meta.resolve("react"));
 const stubs = {
     "./dashboard-history": dashboardWidgetStub(`${ref}.finance`),
     "@/features/finance/store/finance-store": `export function useFinance() { return ${ref}.finance; }`,
@@ -51,6 +52,11 @@ registerHooks({
     resolve(specifier, context, nextResolve) {
         if (specifier === "react" && context.parentURL?.startsWith("data:")) {
             return nextResolve(specifier, { ...context, parentURL: import.meta.url });
+        }
+        if (specifier === "react" && context.parentURL?.endsWith("/overview-analysis.tsx")) {
+            return { url: "data:text/javascript," + encodeURIComponent(`export * from ${reactURL};
+                import {useState as real} from ${reactURL};
+                export const useState=(value)=>${ref}.invoke ? [value,()=>{}] : real(value);`), shortCircuit: true };
         }
         if (stubs[specifier]) {
             return { url: `data:text/javascript,${encodeURIComponent(stubs[specifier])}`, shortCircuit: true };
@@ -252,6 +258,7 @@ test("request failures show safe errors and retry the shared stores without a sa
     assert.match(html, /Unable to load your weight measurements/);
     assert.doesNotMatch(html, /PRIVATE_SQL_DETAILS|54,321|87\.6|88\.6|data-chart/);
     assert.equal((html.match(/>Retry<\/button>/g) ?? []).length, 2);
+    boundary.invoke = true;
     const error = nodes(WeightTrendChart()).find((node) => node.type.name === "LoadError");
     assert.ok(error);
     error.props.onRetry();
@@ -364,7 +371,7 @@ test("spending donut keeps empty, loading and API-failure states honest and retr
 });
 
 for (const count of [5, 7, 15, 30, 50]) {
-    test(`spending previews at most six rows while retaining all ${count} categories and stable identity colours`, () => {
+    test(`spending previews at most six rows while retaining all ${count} categories and consistent ranked colours`, () => {
         boundary.finance.data.transactions = Array.from({ length: count }, (_, index) => ({
             ...transaction("expense", count - index, today), category: `Custom category ${String(index).padStart(2, "0")}`,
         }));
@@ -423,8 +430,8 @@ test("chart surfaces, axes, legends and tooltips follow semantic theme tokens an
     boundary.health.logs = [log(today, 70.4), log(daysAgo(2), 71.1)];
     const html = render(OverviewAnalysis);
     assert.match(html, /items-stretch[^"\n]*xl:grid-cols-2/);
-    assert.equal((html.match(/h-52 w-full min-w-0 lg:h-62/g) ?? []).length, 1);
-    assert.equal((html.match(/h-64 w-full min-w-0 lg:h-72/g) ?? []).length, 1);
+    assert.equal((html.match(/h-\[clamp\(12rem,55vw,16rem\)\] w-full min-w-0 lg:h-62/g) ?? []).length, 1);
+    assert.equal((html.match(/h-\[clamp\(12rem,58vw,17rem\)\] w-full min-w-0 lg:h-72/g) ?? []).length, 1);
     assert.match(html, /min-w-0/);
     assert.match(html, /bg-surface/);
     assert.match(html, /text-text-secondary/);

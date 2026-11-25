@@ -15,13 +15,14 @@ import {
     XAxis,
     YAxis,
 } from "recharts";
-import { Button, Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
+import { Card, ChartSkeleton, LoadError, SkeletonRegion } from "@/components/ui";
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
 import { formatHealthNumber } from "@/features/health/utils/health-formatters";
 import { formatCurrency } from "@/lib/utils/currency";
 import { formatDateDisplay, parseDateValue } from "@/lib/utils/date";
-import { defaultFinanceTrendRange, financeTrendRanges, type FinanceTrendPoint, type FinanceTrendRange } from "../types/finance-trend";
+import { defaultFinanceTrendRange, type FinanceTrendPoint, type FinanceTrendRange } from "../types/finance-trend";
 import { useDashboardWidget } from "./dashboard-history";
+import { TrendRangeChips } from "./trend-range-chips";
 
 const axis = { fill: "var(--text-secondary)", fontSize: 11 };
 const tooltipStyle = {
@@ -112,7 +113,7 @@ export function IncomeExpensesChart({ embedded = false }: { embedded?: boolean }
                         </div>
                     ) : (
                         <>
-                            <div className="h-52 w-full min-w-0 lg:h-62">
+                            <div className="h-[clamp(12rem,55vw,16rem)] w-full min-w-0 lg:h-62">
                                 <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                                     <ComposedChart
                                         data={points}
@@ -198,31 +199,19 @@ export function IncomeExpensesChart({ embedded = false }: { embedded?: boolean }
                     )}
                 </>
             )}
-            <div role="group" aria-label="Finance chart range" className="mx-auto grid max-w-72 grid-cols-3 gap-2 min-[390px]:grid-cols-6">
-                {financeTrendRanges.map((option) =>
-                    <Button
-                        key={option}
-                        size="sm"
-                        variant={range === option ? "primary" : "outline"}
-                        aria-pressed={range === option}
-                        className="min-h-11 rounded-full px-2 sm:min-h-6"
-                        onClick={() => setRange(option)}
-                    >
-                        {option}
-                    </Button>
-                )}
-            </div>
+            <TrendRangeChips label="Finance chart range" value={range} onChange={setRange} />
         </AnalysisCard>
     );
 }
 
 export function WeightTrendChart({ embedded = false }: { embedded?: boolean } = {}) {
-    const { data: measurements, error, retry, anchor } = useDashboardWidget("weightTrend", "health", true);
+    const [range, setRange] = useState<FinanceTrendRange>("3M");
+    const { data: measurements, error, retry, anchor } = useDashboardWidget("weightTrend", "health", true, range);
 
     return (
         <AnalysisCard
             title="Weight trend"
-            description="Last 90 days · recorded body weight in kg"
+            description={`${range === "All" ? "All recorded history" : `${range} · through today`} · recorded body weight in kg`}
             href="/health"
             linkLabel="View Health"
             anchor={anchor}
@@ -237,7 +226,7 @@ export function WeightTrendChart({ embedded = false }: { embedded?: boolean } = 
                     </SkeletonRegion>
                 )
             ) : measurements.length < 2 ? (
-                <div className="flex min-h-64 lg:min-h-72 flex-col justify-center gap-2 text-center">
+                <div className="flex min-h-48 lg:min-h-72 flex-col justify-center gap-2 text-center">
                     <p className="text-sm font-medium text-text-primary">
                         {measurements.length === 0 ? "No weight measurements in this period" : "One weight measurement recorded"}
                     </p>
@@ -247,12 +236,12 @@ export function WeightTrendChart({ embedded = false }: { embedded?: boolean } = 
                 </div>
             ) : (
                 <>
-                    <div className="h-64 w-full min-w-0 lg:h-72">
+                    <div className="h-[clamp(12rem,58vw,17rem)] w-full min-w-0 lg:h-72">
                         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                             <LineChart
                                 data={measurements}
                                 accessibilityLayer
-                                aria-label="Recorded body weight over the last 90 days in kilograms"
+                                aria-label={`Recorded body weight for ${range === "All" ? "all available history" : range} in kilograms`}
                                 margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
                             >
                                 <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="4 4" />
@@ -317,6 +306,7 @@ export function WeightTrendChart({ embedded = false }: { embedded?: boolean } = 
                     </div>
                 </>
             )}
+            <TrendRangeChips label="Weight chart range" value={range} onChange={setRange} />
         </AnalysisCard>
     );
 }

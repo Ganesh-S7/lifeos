@@ -138,6 +138,8 @@
   --chart-category-5: #7d805b;
   --chart-category-6: #5e738f;
   --chart-category-7: #88746c;
+  --chart-category-brand-2: #8155a8;
+  --chart-category-brand-3: #497e9f;
   /* Light theme */
   --chart-savings: #668B55;
 }
@@ -206,6 +208,8 @@
   --chart-category-5: #b1b48a;
   --chart-category-6: #98acc8;
   --chart-category-7: #bea69b;
+  --chart-category-brand-2: #bfa3e1;
+  --chart-category-brand-3: #8cbfdc;
   /* Dark theme */
   --chart-savings: #A0C98A;
 }

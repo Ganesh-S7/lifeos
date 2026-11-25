@@ -1,9 +1,10 @@
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client";
 import { categorySpending } from "../../finance/utils/finance-calculations";
 import { readFinanceSummary } from "../../finance/server/finance-summary";
-import { addCalendarDays, calendarDateFromStorage, calendarStorageDate } from "../../goals-habits/utils/calendar";
+import { calendarDateFromStorage, calendarStorageDate } from "../../goals-habits/utils/calendar";
 import type { HealthLog, HealthTargets } from "../../health/types/health";
 import { readFinanceTrend } from "./finance-trend";
+import { financeTrendStart, type FinanceTrendRange } from "../types/finance-trend";
 
 async function readSpending(client: Pick<PrismaClient, "financeTransaction">, userId: string, today: string) {
     const month = today.slice(0, 7);
@@ -55,9 +56,10 @@ async function readMeasurements(client: Pick<PrismaClient, "healthLog" | "health
     return { logs: Array.from(new Map(rows.map((row) => [row.id, logDto(row)])).values()), targets };
 }
 
-async function readWeightTrend(client: Pick<PrismaClient, "healthLog">, userId: string, today: string) {
+async function readWeightTrend(client: Pick<PrismaClient, "healthLog">, userId: string, today: string, range: FinanceTrendRange = "3M") {
+    const start = financeTrendStart(today.slice(0, 7), range);
     const rows = await client.healthLog.findMany({ where: { userId, weightKg: { gt: 0 },
-        date: { gte: calendarStorageDate(addCalendarDays(today, -89)), lte: calendarStorageDate(today) } },
+        date: { ...(start ? { gte: calendarStorageDate(`${start}-01`) } : {}), lte: calendarStorageDate(today) } },
     select: { date: true, weightKg: true }, orderBy: { date: "asc" } });
     return rows.map(({ date, weightKg }) => ({ date: calendarDateFromStorage(date), weightKg: Number(weightKg) }));
 }

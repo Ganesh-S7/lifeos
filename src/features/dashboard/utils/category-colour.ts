@@ -46,6 +46,10 @@ export function categoryColour(identity: string) {
         const [token, light, dark, hue] = palette[builtIn];
         return { light, dark, hue, fill: `var(--chart-${token})` };
     }
+    return generatedCategoryColour(key);
+}
+
+function generatedCategoryColour(key: string) {
     const hash = identityHash(key);
     // Golden-angle rotation distributes identities around the hue circle. Separate
     // lightness bands add differentiation without depending on the input dataset.
@@ -57,12 +61,35 @@ export function categoryColour(identity: string) {
     return { light, dark, hue, fill: `light-dark(${light}, ${dark})` };
 }
 
+const brandPalette = [
+    { fill: "var(--chart-income)", hue: 280, light: "#5146d8", dark: "#818cf8" },
+    { fill: "var(--chart-category-brand-2)", hue: 315, light: "#8155a8", dark: "#bfa3e1" },
+    { fill: "var(--chart-category-brand-3)", hue: 230, light: "#497e9f", dark: "#8cbfdc" },
+] as const;
+
+/** Deliberate visual policy: the top three colours follow spending RANK, not
+ * identity. Other categories keep their deterministic identity colours. Compute
+ * this projection once and share it with chart, labels, tooltip and dialog.
+ * Equal amounts sort by normalized category identity, then the original label.
+ */
+export function spendingCategoryColours<T extends { category: string; amount: number }>(categories: readonly T[]) {
+    const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+    return [...categories].sort((a, b) => b.amount - a.amount
+        || compare(categoryNameKey(a.category), categoryNameKey(b.category)) || compare(a.category, b.category))
+        .map((item, rank) => {
+            const identity = categoryColour(item.category);
+            const colour = brandPalette[rank] ?? (brandPalette.some(brand => brand.fill === identity.fill)
+                ? generatedCategoryColour(categoryNameKey(item.category)) : identity);
+            return { ...item, ...colour };
+        });
+}
+
 /** Separate neighbouring hues by changing only donut order, never their colours.
  * The ranked category list stays untouched. This also avoids palette cycling.
  */
-export function separateCategoryNeighbours<T extends { category: string }>(categories: readonly T[]): T[] {
-    if (categories.length <= 7) return [...categories];
-    const ordered = [...categories].sort((a, b) => categoryColour(a.category).hue - categoryColour(b.category).hue
+export function separateCategoryNeighbours<T extends { category: string; hue?: number }>(categories: readonly T[]): T[] {
+    if (categories.length <= 3) return [...categories];
+    const ordered = [...categories].sort((a, b) => (a.hue ?? categoryColour(a.category).hue) - (b.hue ?? categoryColour(b.category).hue)
         || a.category.localeCompare(b.category, "en"));
     const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
     let step = Math.floor(ordered.length / 2);

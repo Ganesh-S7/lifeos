@@ -76,9 +76,9 @@ beforeEach(() => {
 
 test("today’s habits show four rows, pending first, with exact counts and detail links", () => {
     const html = render(TodayHabitsPreview);
-    assert.match(html, /2 of 9 complete.*7 pending.*Showing 4 of 9 habits/);
+    assert.match(html, /2 of 9 completed.*7 remaining · 22%.*Showing 4 of 9 habits/);
     assert.deepEqual([...html.matchAll(/aria-label="Habit ([A-Z]) completed today"/g)].map(([, id]) => id), ["B", "C", "D", "A"]);
-    assert.match(html, /href="\/goals-habits\/habits\/B".*0\/2 this week/);
+    assert.match(html, /href="\/goals-habits\/habits\/B".*0 of 2 this week/);
     assert.match(html, /href="\/goals-habits\/habits"[^>]*>View All Habits/);
 });
 
@@ -88,7 +88,23 @@ test("today’s habit rows always show schedule or weekly metadata beside a sepa
     habits[0].weekly.targetAchieved = true;
     const html = render(TodayHabitsPreview);
     assert.match(html, /<button[^>]*aria-label="Habit B completed today"[^>]*>.*?<\/button><a[^>]*aria-label="Habit B"[^>]*>.*?Scheduled today.*?<\/a>/);
-    assert.match(html, /1\/2 this week · Target achieved/);
+    assert.match(html, /1 of 2 this week · Target achieved/);
+});
+
+test('habit progress uses exact API counts, distinguishes completion and avoids a percentage for empty days', () => {
+    const preview = boundary.state.summary.data.goalsHabits.data.todayHabits;
+    Object.assign(preview, { completedCount: 5, pendingCount: 1, eligibleCount: 6 });
+    let html = render(TodayHabitsPreview);
+    assert.match(html, /5 of 6 completed.*1 remaining · 83%/);
+    assert.match(html, /role="progressbar"[^>]*aria-valuenow="83"/);
+    assert.match(html, /style="width:83%"/);
+    assert.match(html, /aria-checked="true"/);
+    Object.assign(preview, { completedCount: 6, pendingCount: 0 });
+    assert.match(render(TodayHabitsPreview), /aria-valuenow="100"/);
+    Object.assign(preview, { completedCount: 0, pendingCount: 0, eligibleCount: 0, habits: [] });
+    html = render(TodayHabitsPreview);
+    assert.match(html, /No habits scheduled for today/);
+    assert.doesNotMatch(html, /role="progressbar"|0%|100%/);
 });
 
 test("inline check-in and undo use the existing endpoint and keep the changed habit in the preview", async (t) => {

@@ -7,35 +7,49 @@ import type { DashboardWidgets } from "../server/dashboard-widgets";
 import type { DashboardSummary } from "../server/dashboard-summary";
 import type { FinanceTrendRange } from "../types/finance-trend";
 import { DashboardHeader } from "./dashboard-header";
+import { viewerCalendarDate } from "@/features/goals-habits/utils/calendar";
+import { WidgetRangeCache, widgetRangeCacheKey } from "../utils/widget-range-cache";
 
 type Widget = keyof DashboardWidgets;
 type Module = "finance" | "health";
 
-function useDashboardResource<T>(path: string, owner: string | undefined, version: number, enabled = true) {
+function useDashboardResource<T>(path: string, owner: string | undefined, version: number, enabled = true, cacheRanges = false) {
     const [retryVersion, setRetryVersion] = useState(0);
     const [state, setState] = useState<{ path: string; data?: T; error?: string; revision: string }>();
     const revision = `${version}:${retryVersion}`;
+    const cache = useRef(new WidgetRangeCache<T>());
 
     useEffect(() => {
         if (!owner || !enabled) return;
         const controller = new AbortController();
         const url = new URL(path, window.location.origin);
-        url.searchParams.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        url.searchParams.set("timeZone", timeZone);
+        const cacheKey = widgetRangeCacheKey(owner, path, timeZone, viewerCalendarDate(timeZone, new Date()));
         async function read() {
             try {
+                const cached = cacheRanges ? cache.current.read(cacheKey, revision, Date.now()) : undefined;
+                if (cached) {
+                    await Promise.resolve();
+                    if (!controller.signal.aborted) setState({ path, data: cached.data, revision });
+                    return;
+                }
                 const response = await fetch(url.pathname + url.search, {
                     credentials: "same-origin", cache: "no-store", signal: controller.signal,
                 });
                 if (!response.ok) throw new Error("Widget request failed.");
                 const data: T = await response.json();
-                if (!controller.signal.aborted) setState({ path, data, revision });
+                if (!controller.signal.aborted) {
+                    if (cacheRanges) cache.current.write(cacheKey, data, revision, Date.now());
+                    setState({ path, data, revision });
+                }
             } catch {
                 if (!controller.signal.aborted) setState((previous) => ({ path, data: previous?.path === path ? previous.data : undefined, error: "Unable to load this widget. Please try again.", revision }));
             }
         }
         void read();
         return () => controller.abort();
-    }, [owner, enabled, path, revision]);
+    }, [owner, enabled, path, revision, cacheRanges]);
 
     const current = state?.path === path ? state : undefined;
     return {
@@ -46,8 +60,9 @@ function useDashboardResource<T>(path: string, owner: string | undefined, versio
 }
 
 function useWidgetResource<K extends Widget>(widget: K, owner: string | undefined, version: number, enabled = true, range?: FinanceTrendRange) {
-    const rangeParam = widget === "financeTrend" && range ? `&range=${range}` : "";
-    return useDashboardResource<DashboardWidgets[K]>(`/api/dashboard/widgets?widget=${widget}${rangeParam}`, owner, version, enabled);
+    const ranged = widget === "financeTrend" || widget === "weightTrend";
+    const rangeParam = ranged && range ? `&range=${range}` : "";
+    return useDashboardResource<DashboardWidgets[K]>(`/api/dashboard/widgets?widget=${widget}${rangeParam}`, owner, version, enabled, ranged);
 }
 
 const HistoryContext = createContext<{

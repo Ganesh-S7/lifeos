@@ -44,7 +44,7 @@ export function DashboardAnalytics() {
             {charts.map((chart, index) => <div key={tabs[index]} id={`${id}-panel-${index}`}
                 role={desktop ? undefined : "tabpanel"} aria-labelledby={desktop ? undefined : `${id}-tab-${index}`}
                 tabIndex={desktop ? undefined : 0}
-                className={`${active === index ? "block" : "hidden"} min-h-[30rem] min-w-0 motion-safe:animate-[dashboard-analytics-enter_150ms_ease-out] focus-visible:outline-2 focus-visible:outline-primary md:block md:min-h-0 ${placement[index]}`}>
+                className={`${active === index ? "block" : "hidden"} min-w-0 motion-safe:animate-[dashboard-analytics-enter_150ms_ease-out] focus-visible:outline-2 focus-visible:outline-primary md:block ${placement[index]}`}>
                 {chart}
             </div>)}
         </div>

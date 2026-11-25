@@ -9,7 +9,7 @@ import { FinanceComparison } from "@/features/finance/components/overview/financ
 import { FinanceRefreshNotice } from "@/features/finance/components/finance-refresh-notice";
 import { formatCurrency } from "@/lib/utils/currency";
 import { financeDashboardComparison, useDashboardSnapshot, useDashboardWidget } from "./dashboard-history";
-import { categoryColour, separateCategoryNeighbours } from "../utils/category-colour";
+import { spendingCategoryColours, separateCategoryNeighbours } from "../utils/category-colour";
 
 const percentageFormatter = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 type CategorySlice = { category: string; amount: number; fill: string };
@@ -35,10 +35,7 @@ export function SpendingOverview({ embedded = false }: { embedded?: boolean } = 
     const { finance: { data: finance } } = useDashboardSnapshot();
     const now = new Date();
     const total = categories?.reduce((sum, item) => sum + item.amount, 0) ?? 0;
-    const slices = categories?.map((item) => ({
-        ...item,
-        fill: categoryColour(item.category).fill,
-    })) ?? [];
+    const slices = spendingCategoryColours(categories ?? []);
 
     return (
         <Card role="region" aria-label="Spending overview" className={`min-w-0 ${embedded ? "rounded-none border-0 bg-transparent shadow-none md:h-full md:rounded-xl md:border md:bg-surface md:shadow-sm" : ""}`}>

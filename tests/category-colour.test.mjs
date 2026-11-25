@@ -1,7 +1,7 @@
 import './helpers/register-typescript.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const { categoryColour, separateCategoryNeighbours } = await import('../src/features/dashboard/utils/category-colour.ts');
+const { categoryColour, separateCategoryNeighbours, spendingCategoryColours } = await import('../src/features/dashboard/utils/category-colour.ts');
 const { builtInExpenseCategories } = await import('../src/features/finance/utils/expense-categories.ts');
 
 const categories = count => Array.from({ length: count }, (_, index) => ({ category: `Category ${index}`, amount: count - index }));
@@ -44,7 +44,7 @@ for (const count of [7, 15, 30, 50]) {
         assert.deepEqual(rows, before);
         assert.equal(new Set(ordered.map(row => row.category)).size, count);
         assert.deepEqual(mapping(ordered), mapping(rows));
-        assert.deepEqual(separateCategoryNeighbours([...rows].reverse()).map(row => row.category), count <= 7
+        assert.deepEqual(separateCategoryNeighbours([...rows].reverse()).map(row => row.category), count <= 3
             ? [...rows].reverse().map(row => row.category) : ordered.map(row => row.category));
         if (count > 7) {
             const gaps = ordered.map((row, index) => {
@@ -53,5 +53,30 @@ for (const count of [7, 15, 30, 50]) {
             });
             assert.ok(gaps.reduce((a, b) => a + b, 0) / count > 100);
         }
+    });
+}
+
+for (const count of [7, 15, 30, 50]) {
+    test(`${count} ranked spending categories share brand priority and deterministic tie-breaking`, () => {
+        const rows = categories(count), before = structuredClone(rows);
+        const projected = spendingCategoryColours(rows);
+        assert.deepEqual(rows, before);
+        assert.deepEqual(projected.slice(0, 3).map(row => row.fill), [
+            'var(--chart-income)', 'var(--chart-category-brand-2)', 'var(--chart-category-brand-3)',
+        ]);
+        assert.deepEqual(spendingCategoryColours([...rows].reverse()), projected);
+        const reordered = separateCategoryNeighbours(projected);
+        assert.deepEqual(Object.fromEntries(reordered.map(row => [row.category, row.fill])),
+            Object.fromEntries(projected.map(row => [row.category, row.fill])));
+        for (const row of projected) {
+            assert.ok(contrast(row.light, '#f5f5f5') >= 3);
+            assert.ok(contrast(row.dark, '#10151c') >= 3);
+        }
+        const promoted = spendingCategoryColours(rows.map((row, index) => ({ ...row, amount: index === 4 ? count * 10 : row.amount })));
+        assert.equal(promoted[0].category, rows[4].category);
+        assert.equal(promoted[0].fill, 'var(--chart-income)');
+        assert.notEqual(promoted.find(row => row.category === rows[0].category).fill, projected[0].fill);
+        const tied = rows.map(row => ({ ...row, amount: 1 }));
+        assert.deepEqual(spendingCategoryColours(tied), spendingCategoryColours(tied.reverse()));
     });
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check, Sparkles } from "lucide-react";
 import { Button, Card, LoadError, Skeleton, SkeletonRegion } from "@/components/ui";
 import { careerApplicationPath } from "@/features/career/api/career-api";
 import { ApplicationStatus } from "@/features/career/components/application-status";
@@ -57,15 +57,26 @@ function HabitCheckIns({ today, preview, refreshing, refreshError, reload }: {
     };
     const habits = [...take(pending, pendingSlots), ...take(completed, 4 - pendingSlots)];
     const locked = mutation.pending || refreshing || Boolean(refreshError);
+    const percent = preview.eligibleCount > 0 ? Math.min(100, Math.max(0, Math.round(preview.completedCount / preview.eligibleCount * 100))) : 0;
 
-    return <div aria-busy={mutation.pending || refreshing} className="space-y-1">
-        <p aria-live="polite" className="text-xs text-text-secondary">
-            <strong className="font-semibold text-text-primary">{preview.completedCount} of {preview.eligibleCount} complete</strong> · {preview.pendingCount} pending
-        </p>
-        {habits.length ? <ul aria-label="Today’s habit preview" className="divide-y divide-border-subtle">
-            {habits.map((habit) => <li key={habit.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-2">
+    return <div aria-busy={mutation.pending || refreshing} className="space-y-3">
+        {preview.eligibleCount > 0 ? <div className="space-y-2.5 rounded-lg bg-primary/5 px-3 py-2.5">
+            <div aria-live="polite" className="flex flex-wrap items-baseline justify-between gap-1 text-xs text-text-secondary">
+                <strong className="font-semibold text-text-primary">{preview.completedCount} of {preview.eligibleCount} completed</strong>
+                <span>{preview.pendingCount} remaining · {percent}%</span>
+            </div>
+            <div role="progressbar" aria-label="Today’s habit completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+                className="h-1.5 overflow-hidden rounded-full bg-primary/10">
+                <div className="h-full rounded-full bg-primary motion-safe:transition-[width]" style={{ width: `${percent}%` }} />
+            </div>
+        </div> : <div className="flex items-start gap-2.5 rounded-lg bg-primary/5 px-3 py-3 text-text-secondary">
+            <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+            <p className="text-sm">No habits scheduled for today.</p>
+        </div>}
+        {habits.length ? <ul aria-label="Today’s habit preview" className="space-y-2">
+            {habits.map((habit) => <li key={habit.id} className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 rounded-lg border p-2 ${habit.completed ? "border-primary/15 bg-primary/5" : "border-border-subtle bg-surface-subtle/40"}`}>
                 <Button variant="outline" role="checkbox" aria-label={`${habit.name} completed today`} aria-checked={habit.completed}
-                    aria-disabled={locked} className="size-11 min-h-11 shrink-0 p-0 aria-disabled:opacity-60"
+                    aria-disabled={locked} className={`size-11 min-h-11 shrink-0 rounded-full p-0 aria-disabled:opacity-60 ${habit.completed ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-surface"}`}
                     onClick={() => {
                         if (locked) return;
                         void mutation.run((signal) => writeHabitCompletion(habit.id, today, !habit.completed, false, signal), () => {
@@ -73,16 +84,16 @@ function HabitCheckIns({ today, preview, refreshing, refreshError, reload }: {
                             reload();
                         }, reload);
                     }}>
-                    {habit.completed && <Check aria-hidden="true" className="size-4 text-success" />}
+                    {habit.completed && <Check aria-hidden="true" className="size-4" />}
                 </Button>
                 <Link href={habitPath(habit.id)} aria-label={habit.name} className="group flex min-h-11 min-w-0 flex-col justify-center gap-0.5 rounded-sm wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary">
-                    <span className="text-sm leading-5 font-medium text-text-primary group-hover:text-primary">{habit.name}</span>
+                    <span className={`text-sm leading-5 font-medium group-hover:text-primary ${habit.completed ? "text-primary" : "text-text-primary"}`}>{habit.name}</span>
                     <span className="text-xs leading-4 text-text-secondary">
-                        {habit.weekly ? <>{habit.weekly.actual}/{habit.weekly.target} this week{habit.weekly.targetAchieved ? " · Target achieved" : ""}</> : "Scheduled today"}
+                        {habit.weekly ? <>{habit.weekly.actual} of {habit.weekly.target} this week{habit.weekly.targetAchieved ? " · Target achieved" : ""}</> : "Scheduled today"}
                     </span>
                 </Link>
             </li>)}
-        </ul> : <p className="text-sm text-text-secondary">No habits scheduled for today.</p>}
+        </ul> : null}
         {preview.eligibleCount > habits.length && <p className="text-xs text-text-secondary">Showing {habits.length} of {preview.eligibleCount} habits.</p>}
         {mutation.error && <p role="alert" className="text-sm text-danger">{mutation.error}</p>}
         {refreshError && <LoadError message={refreshError} onRetry={reload} />}
