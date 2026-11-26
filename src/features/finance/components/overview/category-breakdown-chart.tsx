@@ -1,115 +1,27 @@
 "use client";
 
-import {
-    Bar,
-    BarChart,
-    CartesianGrid,
-    ResponsiveContainer,
-    Tooltip,
-    XAxis,
-    YAxis,
-} from "recharts";
-
-import type { categorySpending } from "../../utils/finance-calculations";
+import { useId, useState } from "react";
+import Link from "next/link";
+import { CategoryIcon } from "../category-icon";
+import { categoryNameKey } from "../../utils/expense-categories";
 import { formatCurrency } from "@/lib/utils/currency";
 
-interface CategoryBreakdownChartProps {
-    data: ReturnType<typeof categorySpending>;
-}
-
-export function CategoryBreakdownChart({
-    data,
-}: CategoryBreakdownChartProps) {
-    return (
-        <section className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5">
-            <div className="mb-5">
-                <h2 className="text-sm font-semibold text-text-primary">
-                    Spending by category
-                </h2>
-
-                <p className="mt-1 text-xs text-text-secondary">
-                    Where your money goes this month
-                </p>
-            </div>
-
-            {data.length === 0 ? (
-                <div className="flex h-65 items-center justify-center">
-                    <p className="text-sm text-text-muted">
-                        No expenses recorded this month yet.
-                    </p>
-                </div>
-            ) : (
-                <div
-                    className="w-full"
-                    style={{ height: Math.max(260, data.length * 42) }}
-                >
-                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                        <BarChart
-                            data={data}
-                            layout="vertical"
-                            margin={{
-                                top: 0,
-                                right: 8,
-                                bottom: 0,
-                                left: 0,
-                            }}
-                        >
-                            <CartesianGrid
-                                horizontal={false}
-                                stroke="var(--border)"
-                                strokeDasharray="4 4"
-                            />
-
-                            <XAxis
-                                type="number"
-                                hide
-                            />
-
-                            <YAxis
-                                type="category"
-                                dataKey="category"
-                                width={105}
-                                interval={0}
-                                axisLine={false}
-                                tickLine={false}
-                                tick={{
-                                    fill: "var(--text-secondary)",
-                                    fontSize: 12,
-                                }}
-                            />
-
-                            <Tooltip
-                                formatter={(value) =>
-                                    formatCurrency(Number(value ?? 0))
-                                }
-                                contentStyle={{
-                                    backgroundColor: "var(--surface-elevated)",
-                                    border: "1px solid var(--border)",
-                                    borderRadius: "12px",
-                                    color: "var(--text-primary)",
-                                    fontSize: 12,
-                                    boxShadow: "none",
-                                }}
-                                labelStyle={{
-                                    color: "var(--text-secondary)",
-                                    marginBottom: 4,
-                                }}
-                                cursor={{
-                                    fill: "var(--surface-hover)",
-                                }}
-                            />
-
-                            <Bar
-                                dataKey="amount"
-                                name="Spent"
-                                fill="var(--brand)"
-                                barSize={18}
-                                radius={[0, 5, 5, 0]}
-                            />
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-            )}
-        </section>
-    );
+export function CategoryBreakdownChart({ data }: { data: { category: string; amount: number }[] }) {
+    const [expanded, setExpanded] = useState(false);
+    const id = useId();
+    const ranked = [...data].sort((a,b)=>b.amount-a.amount || categoryNameKey(a.category).localeCompare(categoryNameKey(b.category)) || a.category.localeCompare(b.category));
+    const total = ranked.reduce((sum,item)=>sum+item.amount,0);
+    const visible = expanded ? ranked : ranked.slice(0,10);
+    return <section className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-text-primary">Spending by category</h2><Link href="/finance/expenses" className="text-xs text-primary hover:underline">Manage expenses</Link></div>
+        <p className="mt-1 text-xs text-text-secondary">Where your money goes this month</p>
+        {!ranked.length ? <p className="py-10 text-center text-sm text-text-muted">No expenses recorded this month yet.</p> : <ul id={id} className="mt-5 space-y-4">
+            {visible.map(item=>{const percent=total>0?item.amount/total*100:0;return <li key={item.category} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-xs">
+                <span className="flex min-w-0 items-start gap-2 text-text-secondary"><CategoryIcon category={item.category}/><span className="min-w-0 wrap-anywhere">{item.category}</span></span>
+                <span className="text-right tabular-nums text-text-primary">{formatCurrency(item.amount)} <span className="ml-2 inline-block min-w-12 text-text-muted">{new Intl.NumberFormat("en-IN",{maximumFractionDigits:1}).format(percent)}%</span></span>
+                <div className="col-span-2 h-1.5 overflow-hidden rounded-full bg-surface-elevated" aria-hidden="true"><div className="h-full rounded-full bg-primary" style={{width:`${percent}%`}}/></div>
+            </li>})}
+        </ul>}
+        {ranked.length>10 && <button type="button" aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(!expanded)} className="mt-3 min-h-11 text-xs font-medium text-primary hover:underline">{expanded?"Show top 10 categories":`View all categories (${ranked.length})`}</button>}
+    </section>;
 }

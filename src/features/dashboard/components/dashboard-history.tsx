@@ -59,7 +59,7 @@ function useDashboardResource<T>(path: string, owner: string | undefined, versio
     };
 }
 
-function useWidgetResource<K extends Widget>(widget: K, owner: string | undefined, version: number, enabled = true, range?: FinanceTrendRange) {
+export function useWidgetResource<K extends Widget>(widget: K, owner: string | undefined, version: number, enabled = true, range?: FinanceTrendRange) {
     const ranged = widget === "financeTrend" || widget === "weightTrend";
     const rangeParam = ranged && range ? `&range=${range}` : "";
     return useDashboardResource<DashboardWidgets[K]>(`/api/dashboard/widgets?widget=${widget}${rangeParam}`, owner, version, enabled, ranged);

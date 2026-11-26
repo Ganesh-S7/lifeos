@@ -439,3 +439,12 @@ test("Quick Add uses shared theme primitives and dashboard identity is scoped to
     const header = readFileSync(new URL("features/dashboard/components/dashboard-header.tsx", root), "utf8");
     assert.match(header, /<HeaderQuickAdd key=\{owner \?\? "signed-out"\}/);
 });
+
+
+test("Finance transaction entry can preselect Transfer while preserving the Income default", () => {
+    render(FinanceManager, {kind:"transaction",initialTransactionType:"transfer",onClose(){}});
+    assert.equal(frames.get(FinanceManager).form.values.type,"transfer");
+    frames.delete(FinanceManager);
+    render(FinanceManager, {kind:"transaction",onClose(){}});
+    assert.equal(frames.get(FinanceManager).form.values.type,"income");
+});

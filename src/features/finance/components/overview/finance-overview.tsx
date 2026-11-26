@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Button, DeleteModal, LoadError, Stat } from "@/components/ui";
+import { Button, DeleteModal, LoadError, Stat, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui";
+import { FinanceQuickAdd } from "@/features/dashboard/components/quick-add";
 import { useFinanceMutation } from "../../hooks/use-finance-mutation";
 import { notify } from "@/lib/notifications";
 import { formatCurrency } from "@/lib/utils/currency";
@@ -22,6 +23,8 @@ import { FinanceManager, type ManagerKind } from "./finance-manager";
 import { ManageFinancesDialog, type FinanceSection } from "./manage-finances-dialog";
 import { NetWorthBreakdownDialog } from "./net-worth-breakdown-dialog";
 import {
+    Plus,
+    ChevronDown,
     ArrowLeftRight,
     ArrowRight,
     Banknote,
@@ -39,7 +42,11 @@ export function FinanceOverview() {
 }
 
 function FinanceOverviewContent() {
-    const { data, ready, loadError, refreshError, refreshing, retry } = useFinance();
+    const { userId, data, ready, loadError, refreshError, refreshing, retry } = useFinance();
+    const [expenseOpen, setExpenseOpen] = useState(false);
+    const [analyticsRevision, setAnalyticsRevision] = useState(0);
+    const [transactionType, setTransactionType] = useState<"income" | "transfer">("income");
+    const refreshAnalytics = () => setAnalyticsRevision(value => value + 1);
     const [manager, setManager] = useState<ManagerKind | null>(null);
     const [manageOpen, setManageOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<FinanceSection>("account");
@@ -87,6 +94,7 @@ function FinanceOverviewContent() {
                         : target.kind === "liability" ? "Liability" : "Transaction";
                 notify.success(`${label} deleted.`);
                 setTarget(null);
+                refreshAnalytics();
             },
             onError: (cause) => {
                 setError(cause instanceof Error ? cause.message : "Could not delete item.");
@@ -181,19 +189,14 @@ function FinanceOverviewContent() {
                     <p className="mt-1 text-sm text-text-secondary">Your financial position and this month&apos;s activity.</p>
                 </div>
                 <div className="flex flex-wrap gap-2 sm:justify-end">
-                    <Link
-                        href="/finance/monthly-breakdown"
-                        className="flex h-10 items-center rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                    >
-                        Monthly Breakdown
-                    </Link>
-                    <Link
-                        href="/finance/expenses"
-                        className="rounded-lg group flex h-10 gap-1 items-center border border-border bg-surface px-3.5 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                    >
-                        Manage expenses
-                        <ArrowRight size={12} className="group-hover:translate-x-1 duration-200 ease-in-out" />
-                    </Link>
+                    <Button disabled={!ready} onClick={() => setExpenseOpen(true)}><Plus className="size-4" aria-hidden="true" /> Add Expense</Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild><Button variant="outline" disabled={!ready || !data.accounts.length}>More actions <ChevronDown className="size-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => { setTransactionType("income"); open("transaction"); }}>Add Income</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => { setTransactionType("transfer"); open("transaction"); }}>Transfer</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             </header>
             {error && <p role="alert" className="rounded-lg bg-danger-subtle p-3 text-sm text-danger">{error}</p>}
@@ -212,13 +215,7 @@ function FinanceOverviewContent() {
                                 <h2 id="snapshot-title" className="text-base font-semibold text-text-primary">Overall financial snapshot</h2>
                                 <p className="text-xs text-text-secondary">Current balances, valuations and debt</p>
                             </div>
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => openManage()}
-                            >
-                                Manage finances
-                            </Button>
+                            <button type="button" className="min-h-11 text-xs font-medium text-primary hover:underline" onClick={() => openManage()}>Manage finances</button>
                         </div>
                         <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
                             {groups.map((group) => (
@@ -281,14 +278,6 @@ function FinanceOverviewContent() {
                                 <h2 id="monthly-title" className="text-base font-semibold text-text-primary">Monthly overview</h2>
                                 <p className="text-xs text-text-secondary">Income and ordinary spending through today. Net cash flow and savings rate include Untracked expenses; they measure reported activity, not account movements.</p>
                             </div>
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={data.accounts.length === 0}
-                                onClick={() => open("transaction")}
-                            >
-                                Record income or transfer
-                            </Button>
                         </div>
                         <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
                             {monthCards.map((item) => (
@@ -320,7 +309,7 @@ function FinanceOverviewContent() {
                             { value: "categories", label: "Categories" },
                         ]}
                     >
-                        <FinanceCharts data={chartData} />
+                        <FinanceCharts data={chartData} owner={userId ?? undefined} revision={analyticsRevision} positionHistory={data.positionHistory ?? []} />
                         <ChartPanel value="categories">
                             <CategoryBreakdownChart data={categories} />
                         </ChartPanel>
@@ -356,6 +345,7 @@ function FinanceOverviewContent() {
                     </section>
                 </>
             )}
+            {expenseOpen && <FinanceQuickAdd kind="expense" close={() => setExpenseOpen(false)} onSaved={refreshAnalytics} />}
             <ManageFinancesDialog
                 open={ready && manageOpen}
                 activeTab={activeTab}
@@ -376,6 +366,8 @@ function FinanceOverviewContent() {
                 <FinanceManager
                     key={`${manager}-${editId || "new"}`}
                     kind={manager}
+                    initialTransactionType={transactionType}
+                    onSaved={refreshAnalytics}
                     editId={editId}
                     onClose={() => setManager(null)}
                 />

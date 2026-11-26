@@ -16,6 +16,8 @@ globalThis[Symbol.for(key)] = boundary;
 const ref = `globalThis[Symbol.for(${JSON.stringify(key)})]`;
 const root = new URL("../src/", import.meta.url);
 const stubs = {
+    "@/features/dashboard/components/quick-add": "export function FinanceQuickAdd(){return null;}",
+    "@/features/dashboard/components/dashboard-history": dashboardWidgetStub(`${ref}.state`),
     "../../store/finance-store": `export function useFinance() { return ${ref}.state; } export const financeActions = {};`,
     "./finance-manager": "export function FinanceManager(){return null;}",
     "./manage-finances-dialog": "export function ManageFinancesDialog(){return null;}",
@@ -36,6 +38,7 @@ const stubs = {
         return React.createElement('a', {href}, children);
     }`,
     "@/components/ui": `import React from 'react';
+        export {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from ${JSON.stringify(new URL("components/ui/dropdown-menu/dropdown-menu.tsx", root).href)};
         export function DeleteModal(){return null;}
         export function Card({children}) { return React.createElement('div', null, children); }
         export function Button({children, onClick}) { return React.createElement('button', {onClick}, children); }
@@ -137,6 +140,7 @@ test("dashboard keeps loading, initial failure, and recoverable background error
 });
 
 test("empty chart history renders honest empty states instead of chart samples", () => {
+    state();
     const markup = render(FinanceCharts, {
         data: [{ month: "Oct", income: 0, expenses: 0, netWorth: null }],
     });
@@ -170,4 +174,15 @@ test("recent transactions show semantic violet category badges while preserving 
     assert.match(recent,/Fixture blank/);
     assert.ok(recent.includes(formatCurrency(100)));
     assert.ok(recent.includes(formatCurrency(500)));
+});
+
+test("Finance Overview consolidates entry actions and keeps contextual Finance navigation", () => {
+    state();
+    const html = render(FinanceOverview);
+    assert.match(html, /Add Expense/);
+    assert.match(html, /More actions/);
+    assert.doesNotMatch(html, /Record income or transfer/);
+    assert.match(html, /href="\/finance\/monthly-breakdown"/);
+    assert.match(html, /href="\/finance\/expenses"/);
+    assert.match(html, /Manage finances/);
 });

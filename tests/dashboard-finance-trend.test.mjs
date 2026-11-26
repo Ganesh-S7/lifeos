@@ -65,3 +65,27 @@ test("long ranges preserve explicit live zeroes, investment allocations and empt
         assert.deepEqual(await readFinanceTrend(client(), "fixture-owner", "2027-01-01", range), []);
     }
 });
+
+test("source cutoff prevents partial historical ledger overlap and live-month snapshots from double counting", async () => {
+    const db = client([snapshot("2026-09"), snapshot("2026-10"), snapshot("2026-11")], [
+        ledger("2026-09", "1.00", "2.00"), ledger("2026-10", "3.00", "4.00"), ledger("2026-11", "500.00", "100.00"),
+    ]);
+    const points = await readFinanceTrend(db, "fixture-owner", "2026-11-09", "6M");
+    assert.deepEqual(points.map(({month, source, income, expenses}) => ({month, source, income, expenses})), [
+        {month:"2026-09", source:"historical", income:34800, expenses:30200},
+        {month:"2026-10", source:"historical", income:34800, expenses:30200},
+        {month:"2026-11", source:"live", income:500, expenses:100},
+    ]);
+});
+
+test("live aggregation is owner-scoped, bounded through viewer-local today and excludes transfers and investment types", async () => {
+    const today="2026-11-01";
+    const db=client();
+    db.$queryRaw=async (sql,...parameters)=>{
+        assert.deepEqual(parameters,["income","expense","fixture-owner","2026-11-01",today,"income","expense"]);
+        assert.match(sql.join('?'),/date >= \? AND date <= \?/);
+        assert.match(sql.join('?'),/type IN \(\?, \?\)/);
+        return [ledger("2026-11","0.00","12.34")];
+    };
+    assert.deepEqual(await readFinanceTrend(db,"fixture-owner",today,"3M"),[{month:"2026-11",source:"live",income:0,expenses:12.34,savings:0}]);
+});

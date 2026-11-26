@@ -438,7 +438,7 @@ test("expense and category tokens are theme aware without borrowing status color
         assert.doesNotMatch(block, /--chart-expenses: var\(--(?:warning|danger)/);
         for (let category = 3; category <= 7; category++) assert.ok(block.includes(`--chart-category-${category}:`));
     }
-    const financeChart = readFileSync(new URL("features/finance/components/overview/finance-charts.tsx", root), "utf8");
+    const financeChart = readFileSync(new URL("features/finance/components/overview/finance-cash-flow.tsx", root), "utf8");
     assert.match(financeChart, /fill="var\(--chart-expenses\)"/);
     boundary.finance.data.transactions = [transaction("expense", 25, today)];
     render(IncomeExpensesChart);

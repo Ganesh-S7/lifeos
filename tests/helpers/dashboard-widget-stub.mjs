@@ -25,6 +25,7 @@ export function dashboardWidgetStub(finance = "undefined") {
         export function financeDashboardComparison(data, key) {
             return compareValues(data.monthToDate[key], data.comparison.previous[key], key === 'expenses');
         }
+        export function useWidgetResource(widget, _owner, _version, _enabled, range) { return useDashboardWidget(widget, "finance", false, range); }
         export function useDashboardWidget(widget, _module, _lazy, range) {
             if (widget === 'weightTrend' || widget === 'recentHealth') {
                 const result = healthResult();

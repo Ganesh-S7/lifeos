@@ -49,6 +49,7 @@ interface Props {
     onClose: () => void;
     onSaved?: () => void;
     editId?: string;
+    initialTransactionType?: "income" | "transfer";
 }
 
 const transactionTypes = [
@@ -69,6 +70,7 @@ export function FinanceManager({
     onClose,
     onSaved,
     editId,
+    initialTransactionType = "income",
 }: Props) {
     const { data } = useFinance();
 
@@ -94,7 +96,7 @@ export function FinanceManager({
         item && "type" in item
             ? item.type
             : kind === "transaction"
-                ? "income"
+                ? initialTransactionType
                 : "";
 
     const initialAmount = item

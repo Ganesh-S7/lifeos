@@ -91,7 +91,7 @@ function QuickAddLoading({ name, error, retry, close }: { name: string; error?: 
     </Dialog>;
 }
 
-function FinanceQuickAdd({ kind, close, onSaved }: { kind: "income" | "expense"; close: () => void; onSaved: () => void }) {
+export function FinanceQuickAdd({ kind, close, onSaved }: { kind: "income" | "expense"; close: () => void; onSaved: () => void }) {
     const finance = useFinance();
     const [expenseError, setExpenseError] = useState("");
     if (!finance.ready) return <QuickAddLoading name={kind === "income" ? "Add income" : "Add expense"}

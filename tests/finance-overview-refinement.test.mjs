@@ -1,0 +1,58 @@
+import './helpers/register-typescript.mjs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {existsSync,readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import ts from 'typescript';
+const root=new URL('../src/',import.meta.url),reactURL=import.meta.resolve('react');
+const capture={};globalThis[Symbol.for('lifeos.finance-refinement')]=capture;
+const ref="globalThis[Symbol.for('lifeos.finance-refinement')]";
+registerHooks({resolve(specifier,context,next){
+ let source;
+ if(specifier==='react'&&context.parentURL?.startsWith('data:'))return next(specifier,{...context,parentURL:import.meta.url});
+ if(specifier==='react'&&/\/(finance-cash-flow|category-breakdown-chart)\.tsx$/.test(context.parentURL??''))source=`export * from ${JSON.stringify(reactURL)};export function useState(value){return [typeof value==='boolean'?(${ref}.expanded??value):(${ref}.range??value),next=>{if(typeof next==='boolean')${ref}.expanded=next;else ${ref}.range=next;}];}`;
+ else if(specifier==='@/features/dashboard/components/dashboard-history')source=`export function useWidgetResource(...args){${ref}.request=args;return ${ref}.resource;}`;
+ else if(specifier==='next/link')source="import React from 'react';export default function Link({children,...props}){return React.createElement('a',props,children);}";
+ else if(specifier==='@/components/ui')source=['button','card','skeleton','content-skeletons','load-error'].map(name=>`export * from ${JSON.stringify(new URL('components/ui/'+name+'.tsx',root).href)};`).join('\n');
+ else if(specifier==='recharts')source="import React from 'react';"+['Area','AreaChart','Bar','CartesianGrid','ComposedChart','Legend','Line','ResponsiveContainer','Tooltip','XAxis','YAxis'].map(name=>`export function ${name}(props){(${ref}.${name}??=[]).push(props);return React.createElement('div',null,props.children);}`).join('\n');
+ if(source)return{url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true};
+ const file=specifier.startsWith('@/')?new URL(specifier.slice(2),root):specifier.startsWith('.')&&context.parentURL?.startsWith(root.href)?new URL(specifier,context.parentURL):null;
+ if(file)for(const ext of ['.ts','.tsx','/index.ts','/index.tsx'])if(existsSync(new URL(file.href+ext)))return next(file.href+ext,context);
+ return next(specifier,context);
+},load(url,context,next){if(url.startsWith(root.href)&&url.endsWith('.tsx'))return{format:'module',shortCircuit:true,source:ts.transpileModule(readFileSync(new URL(url),'utf8'),{fileName:new URL(url).pathname,compilerOptions:{jsx:4,module:99,target:ts.ScriptTarget.ES2022}}).outputText};return next(url,context);}});
+const {FinanceCashFlow}=await import('../src/features/finance/components/overview/finance-cash-flow.tsx');
+const {CategoryBreakdownChart}=await import('../src/features/finance/components/overview/category-breakdown-chart.tsx');
+const {FinanceCharts}=await import('../src/features/finance/components/overview/finance-charts.tsx');
+const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props));
+const reset=()=>{for(const key of Object.keys(capture))delete capture[key];capture.resource={data:[],retry(){}};};
+test('Cash Flow preserves historical, live and zero values and inserts nulls only for missing months',()=>{
+ reset();const points=[{month:'2026-08',source:'historical',income:100.25,expenses:80,savings:20.25},{month:'2026-10',source:'historical',income:0,expenses:0,savings:0},{month:'2026-11',source:'live',income:50,expenses:60,savings:0}];capture.resource.data=points;
+ const html=render(FinanceCashFlow,{owner:'fixture',revision:2});
+ assert.deepEqual(capture.request,['financeTrend','fixture',2,true,'6M']);
+ assert.deepEqual(capture.ComposedChart[0].data,[points[0],{month:'2026-09',source:null,income:null,expenses:null,savings:null},points[1],points[2]]);
+ assert.equal(capture.Line[0].connectNulls,false);assert.equal(capture.Line[0].dataKey,'savings');assert.equal(capture.Bar.length,2);
+ for(const range of ['3M','6M','1Y','2Y','3Y','All']){capture.range=range;render(FinanceCashFlow,{owner:'fixture',revision:3});assert.equal(capture.request[4],range);assert.equal(capture.request[2],3);assert.ok(html.includes(range));}
+ const tooltip=capture.Tooltip[0].content;
+ for(const point of points){const tip=renderToStaticMarkup(tooltip({active:true,label:point.month,payload:[{name:'Income',dataKey:'income',value:point.income,payload:point}]}));assert.ok(tip.includes(point.source==='historical'?'Historical snapshot':'Recorded transactions'));assert.ok(tip.includes(point.income===100.25?'100.25':point.income===0?'0.00':'50.00'));}
+});
+test('Cash Flow keeps loading, initial failure, empty and failed refresh states distinct',()=>{
+ reset();capture.resource={retry(){}};assert.match(render(FinanceCashFlow,{}),/Loading|animate-pulse/);
+ capture.resource.error='failed';assert.match(render(FinanceCashFlow,{}),/Unable to load cash flow/);
+ capture.resource.data=[];assert.match(render(FinanceCashFlow,{}),/No income or expenses/);
+ capture.resource.data=[{month:'2026-11',source:'live',income:0,expenses:0,savings:0}];assert.match(render(FinanceCashFlow,{}),/Saved results retained/);assert.ok(capture.ComposedChart);
+});
+test('ranked categories show top ten, stable ties, semantic icons, percentages and all-category expansion',()=>{
+ reset();const data=Array.from({length:30},(_,i)=>({category:'Custom '+String(i).padStart(2,'0'),amount:30-i}));data[0]={category:'Rent',amount:1000};data[1]={category:'Groceries',amount:30};data[2]={category:'Food',amount:30};const input=JSON.stringify(data);
+ let html=render(CategoryBreakdownChart,{data:[...data].reverse()});assert.equal((html.match(/<li /g)||[]).length,10);assert.match(html,/View all categories \(30\)/);assert.ok(html.indexOf('Rent')<html.indexOf('Food'));assert.ok(html.indexOf('Food')<html.indexOf('Groceries'));assert.match(html,/lucide-house/);assert.match(html,/bg-primary/);assert.equal(JSON.stringify(data),input);
+ capture.expanded=true;html=render(CategoryBreakdownChart,{data});assert.equal((html.match(/<li /g)||[]).length,30);assert.match(html,/Show top 10/);
+ assert.match(render(CategoryBreakdownChart,{data:[]}),/No expenses recorded/);assert.doesNotMatch(render(CategoryBreakdownChart,{data:[{category:'Zero',amount:0}]}),/NaN|Infinity/);
+});
+test('net-worth history renders empty, single recorded value/date and multiple-point chart states',()=>{
+ reset();const data=[{month:'Nov',income:0,expenses:0,netWorth:999}];const point={recordedAt:'2026-11-01T12:00:00Z',bank:100,investments:25,debt:5};
+ assert.match(render(FinanceCharts,{data,today:new Date("2026-11-27T12:00:00Z"),positionHistory:[]}),/after the first snapshot/);
+ const single=render(FinanceCharts,{data,today:new Date("2026-11-27T12:00:00Z"),positionHistory:[point]});assert.match(single,/120/);assert.match(single,/1 Nov 2026/);assert.match(single,/Another monthly snapshot/);assert.equal(capture.AreaChart,undefined);
+ assert.match(render(FinanceCharts,{data,today:new Date("2026-11-27T12:00:00Z"),positionHistory:[point,{...point,recordedAt:"2026-11-02T12:00:00Z"}]}),/Another monthly snapshot/);
+ render(FinanceCharts,{data,today:new Date("2026-11-27T12:00:00Z"),positionHistory:[{...point,recordedAt:'2026-10-01T12:00:00Z'},point]});assert.equal(capture.AreaChart.length,1);
+});
