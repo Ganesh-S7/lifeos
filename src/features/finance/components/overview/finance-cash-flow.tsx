@@ -42,9 +42,9 @@ export function FinanceCashFlow({ owner, revision = 0 }: { owner?: string; revis
                     <XAxis dataKey="month" tickFormatter={month => shortMonth.format(monthDate(month))} tick={{fill:"var(--text-secondary)",fontSize:11}} minTickGap={16} axisLine={false} tickLine={false} />
                     <YAxis width={64} tick={{fill:"var(--text-secondary)",fontSize:11}} tickFormatter={value=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",notation:"compact"}).format(Number(value))} axisLine={false} tickLine={false} />
                     <Tooltip filterNull={false} content={({active,payload,label})=>active && payload?.length ? <div className="rounded-xl border border-border p-3 text-xs text-text-primary" style={{backgroundColor:"var(--surface-elevated)"}}>
-                        <p>{fullMonth.format(monthDate(String(label)))}</p>
+                        <p className="text-text-secondary">{fullMonth.format(monthDate(String(label)))}</p>
                         <p className="mt-1 text-text-secondary">{payload[0].payload.source === "historical" ? "Historical snapshot" : payload[0].payload.source === "live" ? "Recorded transactions" : "Unavailable history"}</p>
-                        {payload.map(item=><p key={String(item.dataKey)} className="mt-1">{item.name}: {item.value == null ? "Unavailable" : formatCurrency(Number(item.value),2)}</p>)}
+                        {payload.map(item=><p key={String(item.dataKey)} className="mt-1" style={{color:item.color ?? "var(--text-secondary)"}}>{item.name}: {item.value == null ? "Unavailable" : formatCurrency(Number(item.value),2)}</p>)}
                     </div>:null} />
                     <Legend wrapperStyle={{fontSize:12}} />
                     <Bar dataKey="income" name="Income" fill="var(--chart-income)" radius={[4,4,0,0]} />
@@ -55,6 +55,6 @@ export function FinanceCashFlow({ owner, revision = 0 }: { owner?: string; revis
         </div>
         <FinanceRefreshNotice message={error && data ? "Unable to refresh cash flow. Saved results retained." : ""} refreshing={refreshing} onRetry={retry} />
         <div className="mt-4"><TrendRangeChips label="Cash flow range" value={range} onChange={setRange} /></div>
-        <p className="mt-3 text-xs text-text-muted">Historical snapshots supply imported months; recorded transactions supply live months through today. Investments and transfers are excluded. Savings is floored at zero. Gaps indicate unavailable history.</p>
+        <p className="mt-3 text-xs text-text-muted">Historical snapshots + live transactions · Transfers and investments excluded · Gaps indicate unavailable history.</p>
     </section>;
 }

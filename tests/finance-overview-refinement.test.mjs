@@ -56,3 +56,16 @@ test('net-worth history renders empty, single recorded value/date and multiple-p
  assert.match(render(FinanceCharts,{data,today:new Date("2026-11-27T12:00:00Z"),positionHistory:[point,{...point,recordedAt:"2026-11-02T12:00:00Z"}]}),/Another monthly snapshot/);
  render(FinanceCharts,{data,today:new Date("2026-11-27T12:00:00Z"),positionHistory:[{...point,recordedAt:'2026-10-01T12:00:00Z'},point]});assert.equal(capture.AreaChart.length,1);
 });
+
+test('Cash Flow tooltip inherits each series colour and keeps its month/source muted with the concise footer',()=>{
+ reset();const point={month:'2026-11',source:'live',income:100.25,expenses:75.10,savings:25.15};capture.resource.data=[point];
+ const html=render(FinanceCashFlow,{});
+ const payload=[...capture.Bar,capture.Line[0]].map(series=>({dataKey:series.dataKey,name:series.name,value:point[series.dataKey],color:series.fill??series.stroke,payload:point}));
+ const tooltip=renderToStaticMarkup(capture.Tooltip[0].content({active:true,label:point.month,payload}));
+ for(const item of payload)assert.ok(tooltip.includes(`style="color:${item.color}"`));
+ assert.match(tooltip,/text-text-secondary">November 2026/);
+ assert.match(tooltip,/text-text-secondary">Recorded transactions/);
+ assert.match(tooltip,/Income: ₹100.25/);assert.match(tooltip,/Expenses: ₹75.10/);assert.match(tooltip,/Savings: ₹25.15/);
+ assert.ok(html.includes('Historical snapshots + live transactions · Transfers and investments excluded · Gaps indicate unavailable history.'));
+ assert.match(html,/mt-3 text-xs text-text-muted/);
+});
