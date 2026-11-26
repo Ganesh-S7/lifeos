@@ -69,3 +69,13 @@ test('Cash Flow tooltip inherits each series colour and keeps its month/source m
  assert.ok(html.includes('Historical snapshots + live transactions · Transfers and investments excluded · Gaps indicate unavailable history.'));
  assert.match(html,/mt-3 text-xs text-text-muted/);
 });
+
+test('Finance Cash Flow adds extra spending only to qualifying tooltip months',()=>{
+ for(const point of [{income:34800,expenses:35241,savings:0},{income:0,expenses:45,savings:0},{income:100,expenses:100,savings:0},{income:101,expenses:100,savings:1},{income:null,expenses:45,savings:0},{income:100,expenses:null,savings:0}]){
+  reset();const month={month:'2026-11',source:'live',...point};capture.resource.data=[month];render(FinanceCashFlow,{});
+  const html=renderToStaticMarkup(capture.Tooltip[0].content({active:true,label:month.month,payload:[{dataKey:'income',name:'Income',value:point.income,payload:month}]}));
+  const expected=point.income!==null&&point.expenses!==null&&point.expenses>point.income&&point.savings===0;
+  assert.equal(html.includes('Extra spending:'),expected);
+  if(expected){assert.match(html,/color:var\(--chart-expenses\)/);assert.ok(html.includes(point.income===0?'Extra spending: ₹45':'Extra spending: ₹441'));}
+ }
+});

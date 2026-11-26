@@ -9,6 +9,7 @@ import { TrendRangeChips } from "@/features/dashboard/components/trend-range-chi
 import { defaultFinanceTrendRange, type FinanceTrendRange } from "@/features/dashboard/types/finance-trend";
 import { formatCurrency } from "@/lib/utils/currency";
 import { FinanceRefreshNotice } from "../finance-refresh-notice";
+import { ExtraSpendingTooltipRow } from "../extra-spending-tooltip-row";
 
 const shortMonth = new Intl.DateTimeFormat("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
 const fullMonth = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -45,6 +46,7 @@ export function FinanceCashFlow({ owner, revision = 0 }: { owner?: string; revis
                         <p className="text-text-secondary">{fullMonth.format(monthDate(String(label)))}</p>
                         <p className="mt-1 text-text-secondary">{payload[0].payload.source === "historical" ? "Historical snapshot" : payload[0].payload.source === "live" ? "Recorded transactions" : "Unavailable history"}</p>
                         {payload.map(item=><p key={String(item.dataKey)} className="mt-1" style={{color:item.color ?? "var(--text-secondary)"}}>{item.name}: {item.value == null ? "Unavailable" : formatCurrency(Number(item.value),2)}</p>)}
+                        <ExtraSpendingTooltipRow point={payload[0].payload} />
                     </div>:null} />
                     <Legend wrapperStyle={{fontSize:12}} />
                     <Bar dataKey="income" name="Income" fill="var(--chart-income)" radius={[4,4,0,0]} />

@@ -23,7 +23,7 @@ const key = "lifeos.overview-analysis-tests";
 globalThis[Symbol.for(key)] = boundary;
 const ref = `globalThis[Symbol.for(${JSON.stringify(key)})]`;
 const chartNames = [
-    "Bar", "ComposedChart", "CartesianGrid", "Cell", "Legend", "Line", "LineChart",
+    "DefaultTooltipContent", "Bar", "ComposedChart", "CartesianGrid", "Cell", "Legend", "Line", "LineChart",
     "ResponsiveContainer", "Tooltip", "XAxis", "YAxis", "Pie", "PieChart",
 ];
 const reactURL = JSON.stringify(import.meta.resolve("react"));
@@ -499,4 +499,15 @@ test("calendar month and daily weight boundaries agree in UTC, Kolkata and Los A
         });
         assert.equal(result.status, 0, `${TZ}: ${result.stderr}`);
     }
+});
+
+test('Dashboard Finance tooltip shares the exact extra-spending conditions and expense colour',()=>{
+ for(const point of [{income:34800,expenses:35241,savings:0},{income:0,expenses:45,savings:0},{income:100,expenses:100,savings:0},{income:101,expenses:100,savings:1},{income:null,expenses:45,savings:0},{income:100,expenses:null,savings:0}]){
+  boundary.finance.trend=[{month:'2026-11',source:'live',...point}];render(IncomeExpensesChart);
+  const tooltip=boundary.chartProps.find(props=>props.component==='Tooltip');
+  const html=renderToStaticMarkup(tooltip.content({active:true,label:'2026-11',payload:[{payload:point}]}));
+  const expected=point.income!==null&&point.expenses!==null&&point.expenses>point.income&&point.savings===0;
+  assert.equal(html.includes('Extra spending:'),expected);
+  if(expected)assert.match(html,/color:var\(--chart-expenses\)/);
+ }
 });

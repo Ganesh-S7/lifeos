@@ -187,3 +187,13 @@ test("Finance Overview consolidates entry actions and keeps contextual Finance n
     assert.match(html, /href="\/finance\/expenses"/);
     assert.match(html, /Manage finances/);
 });
+
+test('Monthly Overview replaces Savings Rate with a single Food & Groceries total and calendar-day average',()=>{
+ state();const today=formatDateValue(new Date());
+ boundary.state.data.transactions=[{type:'expense',amount:100,date:today,category:'Food'},{type:'expense',amount:50,date:today,category:' grocery '},{type:'expense',amount:999,date:today,category:'Rent'},{type:'income',amount:1000,date:today,category:'Food'}].map((item,index)=>({id:String(index),recordedAt:today+'T12:00:00Z',description:'Fixture',...item}));
+ const html=render(FinanceOverview);
+ assert.equal((html.match(/Food &amp; Groceries/g)||[]).length,1);
+ assert.ok(html.includes(formatCurrency(150)));
+ assert.ok(html.includes(formatCurrency(150/Number(today.slice(8,10)),2)+'/day · Daily average'));
+ assert.doesNotMatch(html,/savings rate/i);
+});

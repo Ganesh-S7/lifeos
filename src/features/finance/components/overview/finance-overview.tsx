@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Button, DeleteModal, LoadError, Stat, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui";
 import { FinanceQuickAdd } from "@/features/dashboard/components/quick-add";
@@ -18,6 +18,8 @@ import { OverviewCategoryTrend } from "./overview-category-trend";
 import { FinanceCharts } from "./finance-charts";
 import { FinanceOverviewSkeleton } from "./finance-overview-skeleton";
 import { FinanceRefreshNotice } from "../finance-refresh-notice";
+import { foodAndGroceriesSpending } from "../../utils/spending-insights";
+import { subscribeDashboardClock, getDashboardClockSnapshot, getServerDashboardClockSnapshot } from "@/features/dashboard/utils/dashboard-clock";
 import { CategoryBadge } from "../category-badge";
 import { FinanceComparison } from "./finance-comparison";
 import { FinanceManager, type ManagerKind } from "./finance-manager";
@@ -30,7 +32,7 @@ import {
     ArrowRight,
     Banknote,
     CreditCard,
-    Percent,
+    ShoppingBasket,
     ReceiptText,
     Scale,
     TrendingUp,
@@ -56,7 +58,9 @@ function FinanceOverviewContent() {
     const [target, setTarget] = useState<{ kind: ManagerKind; id: string; name: string; } | null>(null);
     const [error, setError] = useState("");
     const deletion = useFinanceMutation();
+    useSyncExternalStore(subscribeDashboardClock, getDashboardClockSnapshot, getServerDashboardClockSnapshot);
     const now = new Date();
+    const foodSpending = foodAndGroceriesSpending(data.transactions, formatDateValue(now));
     const month = formatDateValue(now).slice(0, 7);
     const snapshot = financialSnapshot(data);
     const positionComparisons = overallPositionComparison(snapshot, data.positionHistory, now);
@@ -171,14 +175,12 @@ function FinanceOverviewContent() {
             icon: ArrowLeftRight,
         },
         {
-            label: "Savings rate",
-            value:
-                activity.savingsRate === null
-                    ? "—"
-                    : `${activity.savingsRate.toFixed(1)}%`,
-            comparison: activityComparisons.savingsRate,
-            unit: "points" as const,
-            icon: Percent,
+            label: "Food & Groceries",
+            value: formatCurrency(foodSpending.total),
+            supporting: `${formatCurrency(foodSpending.dailyAverage, 2)}/day · Daily average`,
+            comparison: null,
+            unit: "currency" as const,
+            icon: ShoppingBasket,
         },
     ];
 
@@ -277,7 +279,7 @@ function FinanceOverviewContent() {
                         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                             <div>
                                 <h2 id="monthly-title" className="text-base font-semibold text-text-primary">Monthly overview</h2>
-                                <p className="text-xs text-text-secondary">Income and ordinary spending through today. Net cash flow and savings rate include Untracked expenses; they measure reported activity, not account movements.</p>
+                                <p className="text-xs text-text-secondary">Income and ordinary spending through today. Net cash flow includes Untracked expenses; it measures reported activity, not account movements.</p>
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
@@ -292,7 +294,7 @@ function FinanceOverviewContent() {
                                     value={item.value}
                                     description=""
                                     footer={
-                                        <FinanceComparison
+                                        item.supporting ? <span className="text-xs text-text-muted">{item.supporting}</span> : item.comparison && <FinanceComparison
                                             comparison={item.comparison}
                                             period="vs previous period"
                                             unit={item.unit}

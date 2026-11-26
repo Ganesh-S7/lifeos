@@ -12,6 +12,7 @@ import {
     LineChart,
     ResponsiveContainer,
     Tooltip,
+    DefaultTooltipContent,
     XAxis,
     YAxis,
 } from "recharts";
@@ -23,6 +24,7 @@ import { formatDateDisplay, parseDateValue } from "@/lib/utils/date";
 import { defaultFinanceTrendRange, type FinanceTrendPoint, type FinanceTrendRange } from "../types/finance-trend";
 import { useDashboardWidget } from "./dashboard-history";
 import { TrendRangeChips } from "./trend-range-chips";
+import { ExtraSpendingTooltipRow } from "@/features/finance/components/extra-spending-tooltip-row";
 
 const axis = { fill: "var(--text-secondary)", fontSize: 11 };
 const tooltipStyle = {
@@ -149,6 +151,10 @@ export function IncomeExpensesChart({ embedded = false }: { embedded?: boolean }
                                             formatter={(value) => displayFinanceValue(typeof value === "number" ? value : null)}
                                             contentStyle={tooltipStyle}
                                             labelStyle={tooltipLabelStyle}
+                                            content={(props) => <div style={{ ...tooltipStyle, padding: 10 }}>
+                                                <DefaultTooltipContent {...props} contentStyle={{ background: "transparent", border: 0, padding: 0 }} />
+                                                <ExtraSpendingTooltipRow point={props.payload?.[0]?.payload} />
+                                            </div>}
                                         />
                                         <Legend formatter={(value) => <span className="text-xs text-text-secondary">{value}</span>} />
                                         <Bar
