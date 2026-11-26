@@ -103,9 +103,32 @@ test("phone metric grids and progress use two columns while desktop charts retai
 test("the dashboard stacks its sections in reading order and stretches the desktop pairs to the tallest card", () => {
   const page = readFileSync(new URL("../src/app/(dashboard)/dashboard/page.tsx", import.meta.url), "utf8");
   assert.deepEqual([...page.matchAll(/<(\w+) \/>/g)].map(([, name]) => name), [
-    "OverviewStats", "HealthOverview", "SpendingOverview", "TodayHabitsPreview", "OverviewAnalysis",
+    "OverviewStats", "HealthOverview", "DashboardAnalytics",
     "OpenGoalsPreview", "CareerSnapshot", "RecentActivity",
   ]);
-  assert.match(page, /items-stretch[^"\n]*@min-\[800px\]:grid-cols-\[minmax\(0,13fr\)_minmax\(0,7fr\)\]/);
+  // Analytics now owns the spending/habits pair and the trend cards. Check the
+  // same ordering, proportions and stretch contract across that boundary.
+  const analytics = readFileSync(new URL("../src/features/dashboard/components/dashboard-analytics.tsx", import.meta.url), "utf8");
+  const syntax = ts.createSourceFile("dashboard-analytics.tsx", analytics, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const arrays = new Map();
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isArrayLiteralExpression(node.initializer)) {
+      arrays.set(node.name.text, node.initializer.elements);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(syntax);
+  assert.deepEqual(arrays.get("charts").map(node => node.tagName.getText(syntax)), [
+    "SpendingOverview", "IncomeExpensesChart", "WeightTrendChart",
+  ]);
+  assert.deepEqual(arrays.get("placement").map(node => node.text.split(/\s+/)), [
+    ["md:order-1", "@min-[800px]:self-stretch", "@min-[800px]:col-span-13"],
+    ["md:order-3", "@min-[800px]:col-span-20", "xl:@min-[800px]:col-span-10"],
+    ["md:order-4", "@min-[800px]:col-span-20", "xl:@min-[800px]:col-span-10"],
+  ]);
+  assert.match(analytics, /grid min-w-0 grid-cols-1[^"\n]*@min-\[800px\]:grid-cols-20/);
+  assert.match(analytics, /md:block \$\{placement\[index\]\}/);
+  assert.match(analytics, /md:order-2 @min-\[800px\]:self-stretch @min-\[800px\]:col-span-7"><TodayHabitsPreview \/>/);
+  assert.doesNotMatch(analytics, /items-start/);
   assert.match(page, /items-stretch[^"\n]*@min-\[640px\]:grid-cols-\[minmax\(0,11fr\)_minmax\(0,9fr\)\]/);
 });
