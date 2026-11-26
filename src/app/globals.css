@@ -246,6 +246,23 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* Recharts makes SVG layers focusable for keyboard tooltip navigation. Keep
+   keyboard focus visible without leaving browser outlines after a click/tap. */
+.recharts-wrapper :is(svg, g, path, circle, rect):focus:not(:focus-visible) {
+  outline: none;
+}
+
+.recharts-wrapper :is(svg, g, path, circle, rect):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+/* Remove only the default active-point halo during pointer interaction.
+   The point itself, its hover sizing and keyboard treatment stay intact. */
+.recharts-wrapper:not(:has(:focus-visible)) .recharts-active-dot .recharts-dot {
+  stroke-width: 0;
+}
+
 ::selection {
   background: var(--brand-subtle);
   color: var(--text-primary);
