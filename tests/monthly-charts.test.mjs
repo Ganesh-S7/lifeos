@@ -59,7 +59,7 @@ registerHooks({
     },
 });
 
-const { MonthlyCharts } = await import("../src/features/finance/monthly/components/monthly-charts.tsx");
+const { MonthlyCategoryTrend } = await import("../src/features/finance/monthly/components/monthly-charts.tsx");
 const { buildMonthlyRows } = await import("../src/features/finance/monthly/calculations.ts");
 const data = {
     snapshots: [{
@@ -79,19 +79,19 @@ const rows = buildMonthlyRows(data, [], "2026-12");
 
 function render(dataset = data, monthlyRows = rows) {
     for (const key of Object.keys(captured)) delete captured[key];
-    return renderToStaticMarkup(React.createElement(MonthlyCharts, { data: dataset, rows: monthlyRows }));
+    return renderToStaticMarkup(React.createElement(MonthlyCategoryTrend, { data: dataset, rows: monthlyRows }));
 }
 
-test("both charts use their card width without minimum-width canvases or scroll wrappers", () => {
+test("the relocated category chart uses its card width without minimum-width canvases or scroll wrappers", () => {
     const html = render();
-    assert.equal(captured.ResponsiveContainer.length, 2);
+    assert.equal(captured.ResponsiveContainer.length, 1);
     for (const container of captured.ResponsiveContainer) {
         assert.equal(container.width, "100%");
         assert.equal(container.height, "100%");
         assert.equal(container.minWidth, 0);
     }
-    assert.match(html, /grid min-w-0 grid-cols-1/);
-    assert.equal((html.match(/h-60 w-full min-w-0/g) ?? []).length, 2);
+    assert.match(html, /min-w-0 h-full/);
+    assert.equal((html.match(/h-60 w-full min-w-0/g) ?? []).length, 1);
     assert.doesNotMatch(html, /overflow-x-auto|overflow-hidden|min-width:|Scrollable/);
 });
 
@@ -103,13 +103,12 @@ test("tick density adapts to measured chart space while keeping endpoint labels 
         assert.equal(axis.tick.fontSize, 11);
     }
     assert.equal(captured.LineChart[0].margin.right, 16);
-    assert.equal(captured.ComposedChart[0].margin.right, 16);
-    assert.deepEqual(captured.XAxis[1].padding, { left: 8, right: 8 });
+    assert.deepEqual(captured.XAxis[0].padding, { left: 8, right: 8 });
 });
 
 test("responsive layout retains every historical/live month, full series, exact values and missing-data gaps", () => {
     render();
-    for (const chart of [captured.ComposedChart[0], captured.LineChart[0]]) {
+    for (const chart of [captured.LineChart[0]]) {
         assert.equal(chart.data.length, rows.length);
         assert.deepEqual(chart.data.map(point => point.month), rows.map(row => row.month));
         assert.equal(chart.data[0].total, 1250.25);
@@ -117,11 +116,10 @@ test("responsive layout retains every historical/live month, full series, exact 
         assert.equal(chart.data[1].category, null);
         assert.equal(chart.data[1].total, null);
         assert.equal(chart.data.at(-1).month, "2026-12");
-        assert.ok(chart.data.every(point => point.plan === 1500.50));
     }
-    assert.deepEqual(captured.Bar.map(bar => bar.dataKey), ["total", "income"]);
-    assert.deepEqual(captured.Line.map(line => line.dataKey), ["plan", "category"]);
-    assert.equal(captured.Line[1].connectNulls, false);
+    assert.equal(captured.Bar, undefined);
+    assert.deepEqual(captured.Line.map(line => line.dataKey), ["category"]);
+    assert.equal(captured.Line[0].connectNulls, false);
     for (const tooltip of captured.Tooltip) {
         assert.equal(tooltip.formatter(1250.25), "₹1,250.25");
         assert.equal(tooltip.formatter(null), "Unavailable");
@@ -130,24 +128,10 @@ test("responsive layout retains every historical/live month, full series, exact 
     assert.equal(typeof captured.select.onChange, "function");
 });
 
-test("HTML legend wraps inside its card and uses the existing series colors and conditional plan", () => {
-    const html = render();
-    assert.match(html, /aria-label="Chart legend" class="[^"]*flex-wrap/);
-    for (const label of ["Recorded spending", "Recorded income", "Current IDEAL reference"]) {
-        assert.ok(html.includes(label));
-    }
-    assert.match(html, /background-color:var\(--chart-expenses\)/);
-    assert.match(html, /background-color:var\(--chart-income\)/);
-    assert.match(html, /border-dashed border-primary/);
-    const withoutPlan = render({ ...data, plan: null });
-    assert.doesNotMatch(withoutPlan, /Current IDEAL reference/);
-    assert.deepEqual(captured.Line.map(line => line.dataKey), ["category"]);
-});
-
 test("unavailable history retains empty messages without inventing chart data", () => {
     const empty = { snapshots: [], plan: null };
     const html = render(empty, buildMonthlyRows(empty, [], "2026-10"));
-    assert.match(html, /No monthly spending history available yet/);
+    assert.doesNotMatch(html, /Monthly spending vs income/);
     assert.match(html, /No monthly category history available yet/);
     assert.equal(captured.ResponsiveContainer, undefined);
     assert.doesNotMatch(html, /Chart legend/);

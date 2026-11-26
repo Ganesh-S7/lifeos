@@ -20,12 +20,13 @@ export function MonthlyTable({ data, rows }: { data: MonthlyBreakdownData; rows:
         <section aria-labelledby="breakdown-table-title" className="min-w-0">
             <h2 id="breakdown-table-title" className="text-base font-semibold text-text-primary">Monthly breakdown</h2>
             <p className="mt-1 text-xs text-text-secondary">IDEAL is the current plan and reference income, not a real income transaction. Historical rows retain the supplied totals.</p>
+            <p className="mt-1 text-xs text-text-secondary">Income remaining after reported spending. Negative values indicate overspending; this is not your bank balance.</p>
             <div tabIndex={0} role="region" aria-label="Scrollable monthly breakdown table" className="mt-3 max-h-[70vh] overflow-auto rounded-xl border border-border bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
                 <table className="w-full border-separate border-spacing-0 text-xs tabular-nums">
-                    <caption className="sr-only">Category spending, total, income and income remaining by month. Unavailable means no source record or no income transaction; a dash means zero rupees.</caption>
+                    <caption className="sr-only">Category spending, total, income and income remaining by month. Income remaining after reported spending. Negative values indicate overspending; this is not your bank balance. Unavailable means no source record or no income transaction; a dash means zero rupees.</caption>
                     <thead>
                         <tr>
-                            {["Month", ...columns, "TOTAL", "INCOME", "LEFT"].map((name, index) => (
+                            {["Month", ...columns, "TOTAL", "INCOME", "Remaining"].map((name, index) => (
                                 <th key={name} scope="col" className={`sticky top-0 border-b border-border bg-surface-elevated px-4 py-3 font-semibold text-text-primary ${index === 0 ? "left-0 z-30 min-w-36 text-left" : "z-20 min-w-28 text-right"}`}>
                                     {index > 0 && index <= columns.length ? (
                                         <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">

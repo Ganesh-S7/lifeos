@@ -13,7 +13,8 @@ import { categorySpending, financialSnapshot } from "../../utils/finance-calcula
 import { buildFinanceChartData } from "../../utils/finance-chart-data";
 import { monthlyActivityComparison, overallPositionComparison } from "../../utils/finance-comparisons";
 import { CategoryBreakdownChart } from "./category-breakdown-chart";
-import { ChartPanel, ChartSwitcher } from "@/components/ui/chart-switcher";
+import { ChartSwitcher } from "@/components/ui/chart-switcher";
+import { OverviewCategoryTrend } from "./overview-category-trend";
 import { FinanceCharts } from "./finance-charts";
 import { FinanceOverviewSkeleton } from "./finance-overview-skeleton";
 import { FinanceRefreshNotice } from "../finance-refresh-notice";
@@ -306,14 +307,14 @@ function FinanceOverviewContent() {
                         options={[
                             { value: "net-worth", label: "Net worth" },
                             { value: "cash-flow", label: "Cash flow" },
-                            { value: "categories", label: "Categories" },
                         ]}
                     >
                         <FinanceCharts data={chartData} owner={userId ?? undefined} revision={analyticsRevision} positionHistory={data.positionHistory ?? []} />
-                        <ChartPanel value="categories">
-                            <CategoryBreakdownChart data={categories} />
-                        </ChartPanel>
                     </ChartSwitcher>
+                    <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
+                        <CategoryBreakdownChart data={categories} />
+                        <OverviewCategoryTrend />
+                    </div>
                     <section className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5">
                         <div className="flex items-center justify-between">
                             <h2 className="text-sm font-semibold text-text-primary">Recent transactions</h2>

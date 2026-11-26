@@ -39,6 +39,7 @@ const stubs = {
     }`,
     "@/components/ui": `import React from 'react';
         export {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from ${JSON.stringify(new URL("components/ui/dropdown-menu/dropdown-menu.tsx", root).href)};
+        export { default as Select } from ${JSON.stringify(new URL("components/ui/select/select.tsx", root).href)};
         export function DeleteModal(){return null;}
         export function Card({children}) { return React.createElement('div', null, children); }
         export function Button({children, onClick}) { return React.createElement('button', {onClick}, children); }

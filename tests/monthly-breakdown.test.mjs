@@ -53,7 +53,7 @@ const { readHistoricalSource, validateHistoricalData, normalizeSourceAmount } = 
 const { buildMonthlyRows, breakdownColumns, categoryAmount } = await import("../src/features/finance/monthly/calculations.ts");
 const { sumMoney, spendingPlanRequestSchema } = await import("../src/features/finance/monthly/contracts.ts");
 const { MonthlyTable } = await import("../src/features/finance/monthly/components/monthly-table.tsx");
-const { MonthlyCharts } = await import("../src/features/finance/monthly/components/monthly-charts.tsx");
+const { MonthlyCategoryTrend } = await import("../src/features/finance/monthly/components/monthly-charts.tsx");
 const { MonthlyBreakdown } = await import("../src/features/finance/monthly/components/monthly-breakdown.tsx");
 const { SpendingPlanDialog } = await import("../src/features/finance/monthly/components/spending-plan-dialog.tsx");
 const { loadMonthlyBreakdown, putSpendingPlan } = await import("../src/features/finance/monthly/api.ts");
@@ -160,6 +160,9 @@ test("table preserves column order, sticky scroll behavior, reference plan and h
     assert.match(html, /₹33,403/);
     assert.match(html, /₹1,397/);
     assert.match(html, /text-danger/);
+    assert.match(html, />Remaining<\/th>/);
+    assert.match(html, /Negative values indicate overspending; this is not your bank balance/);
+    assert.doesNotMatch(html, />LEFT<\/th>/);
     assert.doesNotMatch(html, /bg-white|text-black|#[0-9a-f]{6}/i);
 });
 
@@ -175,9 +178,9 @@ test("monthly money preserves paise and chart colors resolve to existing theme t
 test("charts and plan dialog reuse actual rows and saved targets; SSR loading contains no history fallback", () => {
     const dataset = data();
     const rows = buildMonthlyRows(dataset, [], "2026-10");
-    const charts = render(MonthlyCharts, { data: dataset, rows });
-    assert.match(charts, /Monthly spending vs income and plan/);
-    assert.match(charts, /Current plan reference/);
+    const charts = render(MonthlyCategoryTrend, { data: dataset, rows });
+    assert.doesNotMatch(charts, /Monthly spending vs income and plan/);
+    assert.doesNotMatch(charts, /Current plan reference/);
     assert.match(charts, /Category trend/);
     const dialog = render(SpendingPlanDialog, { plan: dataset.plan, onClose() {}, onSaved() {} });
     assert.match(dialog, /Manage spending plan/);
