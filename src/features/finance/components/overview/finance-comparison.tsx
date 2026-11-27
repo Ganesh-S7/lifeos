@@ -8,6 +8,7 @@ interface FinanceComparisonProps {
   period: "since last month" | "vs previous period";
   unit?: "currency" | "points";
   recordedValue?: boolean;
+  compact?: boolean;
 }
 
 export function FinanceComparison({
@@ -15,13 +16,14 @@ export function FinanceComparison({
   period,
   unit = "currency",
   recordedValue = false,
+  compact = false,
 }: FinanceComparisonProps) {
   if (!comparison.available) {
     return <p className="text-xs text-text-muted">{comparison.reason}</p>;
   }
 
   if (comparison.direction === "unchanged") {
-    return <p className="text-xs text-text-muted">No change {period}</p>;
+    return <p className="text-xs text-text-muted">No change{compact ? <span className="sr-only"> {period}</span> : ` ${period}`}</p>;
   }
 
   const toneClass =
@@ -52,12 +54,13 @@ export function FinanceComparison({
             : "Change. "}
       </span>
       <DirectionIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-      <span>
+      <span className={compact ? "flex min-w-0 flex-wrap gap-x-1" : undefined}>
         <span className="sr-only">
           {comparison.direction === "up" ? "Increased by " : "Decreased by "}
         </span>
-        {amount}
-        {percentage} {periodText}
+        <span className={compact ? "whitespace-nowrap" : undefined}>{amount}</span>
+        {percentage && <span className={compact ? "whitespace-nowrap" : undefined}>{percentage}</span>}
+        {compact ? <span className="sr-only"> {periodText}</span> : ` ${periodText}`}
       </span>
     </p>
   );

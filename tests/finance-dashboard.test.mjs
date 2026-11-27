@@ -44,8 +44,8 @@ const stubs = {
         export function Card({children}) { return React.createElement('div', null, children); }
         export function Button({children, onClick}) { return React.createElement('button', {onClick}, children); }
         export function InfoTooltip({children}) { return React.createElement("span", {className: "sr-only"}, children); }
-        export function Stat({label, value, description, footer}) {
-            return React.createElement('div', null, label, value, description, footer);
+        export function Stat({label, labelInfo, value, description, footer, action}) {
+            return React.createElement('div', null, label, labelInfo, value, description, footer, action);
         }
         export function Skeleton() { return React.createElement('span', null, 'Loading'); }
         export function SkeletonRegion({children, label}) { return React.createElement('div', null, label, children); }
@@ -194,6 +194,38 @@ test('Monthly Overview replaces Savings Rate with a single Food & Groceries tota
  const html=render(FinanceOverview);
  assert.equal((html.match(/Food &amp; Groceries/g)||[]).length,1);
  assert.ok(html.includes(formatCurrency(150)));
- assert.ok(html.includes(formatCurrency(150/Number(today.slice(8,10)),2)+'/day · Daily average'));
+ assert.ok(html.includes(formatCurrency(150/Number(today.slice(8,10)),2)+'/day avg.'));
  assert.doesNotMatch(html,/savings rate/i);
+});
+
+const { FinanceComparison } = await import("../src/features/finance/components/overview/finance-comparison.tsx");
+const visibleSummary = html => html.replace(/<span class="sr-only">.*?<\/span>/gs, "");
+test("compact comparison retains amounts, percentages, direction, tone and accessible period", () => {
+ for(const [direction,tone,icon,colour] of [["up","positive","arrow-up-right","text-success-foreground"],["down","negative","arrow-down-right","text-danger"],["up","neutral","arrow-up-right","text-text-muted"]]) {
+  const comparison={available:true,change:8389,absoluteChange:8389,percentage:8.8,direction,tone};
+  const html=render(FinanceComparison,{comparison,period:"since last month",compact:true,recordedValue:true});
+  const visible=visibleSummary(html);
+  assert.ok(visible.includes(formatCurrency(8389)));assert.match(visible,/8\.8%/);
+  assert.ok(visible.includes('lucide-'+icon));assert.ok(visible.includes(colour));
+  assert.doesNotMatch(visible,/since last month|in recorded value/);assert.match(html,/in recorded value since last month/);
+  assert.match(html,/whitespace-nowrap/);
+  assert.match(render(FinanceComparison,{comparison,period:"since last month"}),/since last month/);
+ }
+ assert.match(visibleSummary(render(FinanceComparison,{comparison:{available:true,direction:"unchanged"},period:"since last month",compact:true})),/No change<\/p>/);
+ assert.match(render(FinanceComparison,{comparison:{available:false,reason:"Tracking started this month"},period:"since last month",compact:true}),/Tracking started this month/);
+});
+test("summary explanations are accessible while metadata and comparisons stay compact",()=>{
+ state();boundary.state.data.accounts=[{id:'one',balance:100},{id:'two',balance:20}];
+ const html=render(FinanceOverview),visible=visibleSummary(html);
+ assert.match(visible,/2 bank accounts/);
+ assert.match(visible,/Assets \u2212 liabilities/);
+ const financeSource=readFileSync(new URL("features/finance/components/overview/finance-overview.tsx",root),"utf8");
+ assert.match(financeSource,/flex min-w-0 items-start justify-between gap-3 sm:gap-4/);
+ assert.match(financeSource,/max-w-24 shrink-0 text-right/);
+ assert.doesNotMatch(visible,/Across |Bank balance \+ investments|Income and ordinary spending through today|since last month|vs previous period/);
+ assert.match(html,/Bank balance \+ investments \u2212 outstanding debt/);
+ assert.match(html,/Net cash flow includes Untracked expenses; it measures reported activity, not account movements/);
+ assert.match(html,/same elapsed days of the previous month/);
+ for(const label of ['View accounts','View investments','View liabilities','View breakdown'])assert.ok(visible.includes(label));
+ assert.doesNotMatch(visibleSummary(render(OverviewStats)),/vs previous period/);
 });

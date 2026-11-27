@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Button, DeleteModal, LoadError, Stat, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui";
+import { Button, DeleteModal, InfoTooltip, LoadError, Stat, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui";
 import { FinanceQuickAdd } from "@/features/dashboard/components/quick-add";
 import { useFinanceMutation } from "../../hooks/use-finance-mutation";
 import { notify } from "@/lib/notifications";
@@ -120,7 +120,7 @@ function FinanceOverviewContent() {
             description:
                 data.accounts.length === 0
                     ? "No bank accounts yet"
-                    : `Across ${data.accounts.length} bank ${data.accounts.length === 1 ? "account" : "accounts"
+                    : `${data.accounts.length} bank ${data.accounts.length === 1 ? "account" : "accounts"
                     }`,
             action: "View accounts",
         },
@@ -133,7 +133,7 @@ function FinanceOverviewContent() {
             description:
                 data.investments.length === 0
                     ? "No investments yet"
-                    : `Across ${data.investments.length} ${data.investments.length === 1 ? "investment" : "investments"
+                    : `${data.investments.length} ${data.investments.length === 1 ? "investment" : "investments"
                     }`,
             action: "View investments",
         },
@@ -146,7 +146,7 @@ function FinanceOverviewContent() {
             description:
                 data.liabilities.length === 0
                     ? "No liabilities yet"
-                    : `Across ${data.liabilities.length} ${data.liabilities.length === 1 ? "liability" : "liabilities"
+                    : `${data.liabilities.length} ${data.liabilities.length === 1 ? "liability" : "liabilities"
                     }`,
             action: "View liabilities",
         },
@@ -177,7 +177,7 @@ function FinanceOverviewContent() {
         {
             label: "Food & Groceries",
             value: formatCurrency(foodSpending.total),
-            supporting: `${formatCurrency(foodSpending.dailyAverage, 2)}/day · Daily average`,
+            supporting: `${formatCurrency(foodSpending.dailyAverage, 2)}/day avg.`,
             comparison: null,
             unit: "currency" as const,
             icon: ShoppingBasket,
@@ -213,12 +213,15 @@ function FinanceOverviewContent() {
                         onRetry={retry}
                     />
                     <section className="space-y-3" aria-labelledby="snapshot-title">
-                        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                            <div>
-                                <h2 id="snapshot-title" className="text-base font-semibold text-text-primary">Overall financial snapshot</h2>
+                        <div className="flex min-w-0 items-start justify-between gap-3 sm:gap-4">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                    <h2 id="snapshot-title" className="text-base font-semibold text-text-primary">Overall financial snapshot</h2>
+                                    <InfoTooltip label="About financial snapshot comparisons">Changes since last month use recorded monthly positions. Investment changes reflect recorded value, not investment returns.</InfoTooltip>
+                                </div>
                                 <p className="text-xs text-text-secondary">Current balances, valuations and debt</p>
                             </div>
-                            <button type="button" className="min-h-11 text-xs font-medium text-primary hover:underline" onClick={() => openManage()}>Manage finances</button>
+                            <button type="button" className="min-h-11 max-w-24 shrink-0 text-right text-xs font-medium text-primary hover:underline sm:max-w-none" onClick={() => openManage()}>Manage finances</button>
                         </div>
                         <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
                             {groups.map((group) => (
@@ -233,6 +236,7 @@ function FinanceOverviewContent() {
                                     description={group.description}
                                     footer={
                                         <FinanceComparison
+                                            compact
                                             comparison={group.comparison}
                                             period="since last month"
                                             recordedValue={group.kind === "investment"}
@@ -256,9 +260,11 @@ function FinanceOverviewContent() {
                                 className="md:min-h-48"
                                 label="Net worth"
                                 value={formatCurrency(snapshot.netWorth)}
-                                description="Bank balance + investments − debt"
+                                description="Assets − liabilities"
+                                labelInfo={<InfoTooltip label="About net worth">Bank balance + investments − outstanding debt</InfoTooltip>}
                                 footer={
                                     <FinanceComparison
+                                        compact
                                         comparison={positionComparisons.netWorth}
                                         period="since last month"
                                     />
@@ -278,8 +284,10 @@ function FinanceOverviewContent() {
                     <section className="space-y-3" aria-labelledby="monthly-title">
                         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                             <div>
-                                <h2 id="monthly-title" className="text-base font-semibold text-text-primary">Monthly overview</h2>
-                                <p className="text-xs text-text-secondary">Income and ordinary spending through today. Net cash flow includes Untracked expenses; it measures reported activity, not account movements.</p>
+                                <div className="flex items-center gap-1.5">
+                                    <h2 id="monthly-title" className="text-base font-semibold text-text-primary">Monthly overview</h2>
+                                    <InfoTooltip label="About monthly overview">Income and ordinary spending through today. Net cash flow includes Untracked expenses; it measures reported activity, not account movements. Comparisons use the same elapsed days of the previous month, capped at that month&apos;s end.</InfoTooltip>
+                                </div>
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
@@ -295,6 +303,7 @@ function FinanceOverviewContent() {
                                     description=""
                                     footer={
                                         item.supporting ? <span className="text-xs text-text-muted">{item.supporting}</span> : item.comparison && <FinanceComparison
+                                            compact
                                             comparison={item.comparison}
                                             period="vs previous period"
                                             unit={item.unit}

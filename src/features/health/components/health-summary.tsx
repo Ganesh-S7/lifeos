@@ -48,6 +48,10 @@ export function HealthSummary({
             ? `Goal: ${formatHealthNumber(targets.weightGoalKg)} kg`
             : "No weight recorded yet";
 
+    const compactWeightDate = latestWeight
+        ? formatDateDisplay(latestWeight.date).replace(/\d{4}$/, year => `'${year.slice(-2)}`)
+        : undefined;
+
     const stepsValue =
         todayLog?.steps !== undefined
             ? formatHealthInteger(todayLog.steps)
@@ -108,7 +112,14 @@ export function HealthSummary({
                     compactMobile
                     label="Weight"
                     value={weightValue}
-                    description={weightDescription}
+                    description={<>
+                        <span className="sr-only">{weightDescription}</span>
+                        <span aria-hidden="true" className="flex flex-wrap gap-x-1 text-[11px] min-[390px]:text-xs">
+                            {targets?.weightGoalKg !== undefined && <span className="whitespace-nowrap">Goal {formatHealthNumber(targets.weightGoalKg)} kg</span>}
+                            {compactWeightDate && <span className="whitespace-nowrap">{targets?.weightGoalKg !== undefined ? "· " : ""}{compactWeightDate}</span>}
+                            {!latestWeight && targets?.weightGoalKg === undefined && "No weight recorded yet"}
+                        </span>
+                    </>}
                     icon={Scale}
                 />
 

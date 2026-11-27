@@ -46,7 +46,7 @@ export function OverviewStats() {
                             }
                             icon={Wallet}
                             footerClassName="mt-auto pt-3"
-                            footer={<FinanceComparison comparison={financeDashboardComparison(data, "expenses")} period="vs previous period" />}
+                            footer={<FinanceComparison compact comparison={financeDashboardComparison(data, "expenses")} period="vs previous period" />}
                         />
                         <Stat
                             compactMobile
@@ -61,7 +61,7 @@ export function OverviewStats() {
                             }
                             icon={ArrowLeftRight}
                             footerClassName="mt-auto pt-3"
-                            footer={<FinanceComparison comparison={financeDashboardComparison(data, "netCashFlow")} period="vs previous period" />}
+                            footer={<FinanceComparison compact comparison={financeDashboardComparison(data, "netCashFlow")} period="vs previous period" />}
                         />
                     </>
                 )}

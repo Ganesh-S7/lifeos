@@ -10,7 +10,7 @@ interface StatProps {
   label: string;
   labelInfo?: ReactNode;
   value: string;
-  description?: string;
+  description?: ReactNode;
   trend?: Trend;
   trendTone?: TrendTone;
   icon?: LucideIcon;
