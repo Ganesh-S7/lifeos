@@ -35,12 +35,14 @@ interface ProgressItemProps {
 
 function ProgressItem({ metric }: ProgressItemProps) {
 
-    const hasValue = typeof metric.value === "number" && Number.isFinite(metric.value);
+    const value = typeof metric.value === "number" && Number.isFinite(metric.value)
+        ? metric.value : undefined;
+    const hasValue = value !== undefined;
     const hasTarget = Number.isFinite(metric.target) && metric.target > 0;
 
     const valueLabel =
-        hasValue
-            ? formatProgressValue(metric.value, metric.key)
+        value !== undefined
+            ? formatProgressValue(value, metric.key)
             : "Not recorded";
 
     const targetLabel = hasTarget ? formatProgressValue(
@@ -50,7 +52,7 @@ function ProgressItem({ metric }: ProgressItemProps) {
 
     // The shared metric retains its existing completion semantics; presentation
     // shows the actual ratio while the visual/ARIA bar stays within its range.
-    const ratio = hasValue && hasTarget ? (metric.value! / metric.target) * 100 : 0;
+    const ratio = value !== undefined && hasTarget ? (value / metric.target) * 100 : 0;
     const percentage = Number.isFinite(ratio) ? Math.round(ratio) : 0;
     const barPercentage = Math.min(100, Math.max(0, percentage));
 

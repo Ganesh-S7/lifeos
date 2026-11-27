@@ -220,8 +220,10 @@ test("summary explanations are accessible while metadata and comparisons stay co
  assert.match(visible,/2 bank accounts/);
  assert.match(visible,/Assets \u2212 liabilities/);
  const financeSource=readFileSync(new URL("features/finance/components/overview/finance-overview.tsx",root),"utf8");
- assert.match(financeSource,/flex min-w-0 items-start justify-between gap-3 sm:gap-4/);
- assert.match(financeSource,/max-w-24 shrink-0 text-right/);
+ assert.match(financeSource,/flex min-w-0 flex-wrap items-start justify-between gap-3 sm:gap-4/);
+ assert.match(financeSource,/min-w-0 flex-1 basis-48/);
+ assert.match(financeSource,/w-fit shrink-0 whitespace-nowrap text-right/);
+ assert.doesNotMatch(financeSource,/max-w-24/);
  assert.doesNotMatch(visible,/Across |Bank balance \+ investments|Income and ordinary spending through today|since last month|vs previous period/);
  assert.match(html,/Bank balance \+ investments \u2212 outstanding debt/);
  assert.match(html,/Net cash flow includes Untracked expenses; it measures reported activity, not account movements/);

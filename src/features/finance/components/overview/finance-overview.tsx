@@ -213,15 +213,15 @@ function FinanceOverviewContent() {
                         onRetry={retry}
                     />
                     <section className="space-y-3" aria-labelledby="snapshot-title">
-                        <div className="flex min-w-0 items-start justify-between gap-3 sm:gap-4">
-                            <div className="min-w-0">
+                        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 sm:gap-4">
+                            <div className="min-w-0 flex-1 basis-48">
                                 <div className="flex items-center gap-1.5">
                                     <h2 id="snapshot-title" className="text-base font-semibold text-text-primary">Overall financial snapshot</h2>
                                     <InfoTooltip label="About financial snapshot comparisons">Changes since last month use recorded monthly positions. Investment changes reflect recorded value, not investment returns.</InfoTooltip>
                                 </div>
                                 <p className="text-xs text-text-secondary">Current balances, valuations and debt</p>
                             </div>
-                            <button type="button" className="min-h-11 max-w-24 shrink-0 text-right text-xs font-medium text-primary hover:underline sm:max-w-none" onClick={() => openManage()}>Manage finances</button>
+                            <button type="button" className="min-h-11 w-fit shrink-0 whitespace-nowrap text-right text-xs font-medium text-primary hover:underline" onClick={() => openManage()}>Manage finances</button>
                         </div>
                         <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
                             {groups.map((group) => (
