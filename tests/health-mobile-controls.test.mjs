@@ -187,3 +187,22 @@ test("empty and single-measurement states retain honest Health analytics messagi
     assert.ok(nodes(single).some(node => node.type === "p" &&
         String(node.props.children).includes("One measurement is available")));
 });
+
+
+test("Daily Progress shows uncapped rounded completion while visual and ARIA bars remain bounded", () => {
+    for (const [value, target, expected] of [[5500,10000,55],[12000,10000,120],[5,4,125],[4,4,100],[1,3,33],[0,4,0],[5,0,0],[5,-1,0],[5,NaN,0],[5,Infinity,0],[NaN,4,0],[Infinity,4,0],[undefined,4,0]]) {
+        const metric={key:'steps',label:'Steps',value,target,percentage:100,unit:'steps'};
+        const before={...metric};
+        const tree=HealthProgress({metrics:[metric],selectedDate:'2026-11-27',todayDate:'2026-11-27',onSelectedDateChange(){},onManageTargets(){}});
+        const item=find(tree,'ProgressItem');
+        const rendered=item.type(item.props);
+        const bar=nodes(rendered).find(node=>node.props.role==='progressbar');
+        assert.equal(bar.props['aria-valuenow'],Math.min(100,expected));
+        assert.equal(bar.props.children.props.style.width,`${Math.min(100,expected)}%`);
+        const text=nodes(rendered).find(node=>node.type==='p').props.children;
+        if(Number.isFinite(value))assert.equal(text,`${expected}% completed`);
+        else assert.match(text,/No measurement recorded/);
+        assert.equal(bar.props['aria-valuetext'],Number.isFinite(value)?`${expected}% of target`:'Not recorded for this day');
+        assert.deepEqual(metric,before);
+    }
+});

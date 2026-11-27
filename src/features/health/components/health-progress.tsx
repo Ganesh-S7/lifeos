@@ -35,19 +35,24 @@ interface ProgressItemProps {
 
 function ProgressItem({ metric }: ProgressItemProps) {
 
-    const hasValue = typeof metric.value === "number";
+    const hasValue = typeof metric.value === "number" && Number.isFinite(metric.value);
+    const hasTarget = Number.isFinite(metric.target) && metric.target > 0;
 
     const valueLabel =
-        typeof metric.value === "number"
+        hasValue
             ? formatProgressValue(metric.value, metric.key)
             : "Not recorded";
 
-    const targetLabel = formatProgressValue(
+    const targetLabel = hasTarget ? formatProgressValue(
         metric.target,
         metric.key,
-    );
+    ) : "Not configured";
 
-    const percentage = metric.percentage ?? 0;
+    // The shared metric retains its existing completion semantics; presentation
+    // shows the actual ratio while the visual/ARIA bar stays within its range.
+    const ratio = hasValue && hasTarget ? (metric.value! / metric.target) * 100 : 0;
+    const percentage = Number.isFinite(ratio) ? Math.round(ratio) : 0;
+    const barPercentage = Math.min(100, Math.max(0, percentage));
 
     return (
         <div className="min-w-0 space-y-2">
@@ -68,7 +73,7 @@ function ProgressItem({ metric }: ProgressItemProps) {
                 aria-label={`${metric.label} progress`}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={percentage}
+                aria-valuenow={barPercentage}
                 aria-valuetext={
                     hasValue
                         ? `${percentage}% of target`
@@ -79,7 +84,7 @@ function ProgressItem({ metric }: ProgressItemProps) {
                 <div
                     className="h-full rounded-full transition-[width] duration-300"
                     style={{
-                        width: `${percentage}%`,
+                        width: `${barPercentage}%`,
                         backgroundColor: "var(--brand)",
                     }}
                 />
