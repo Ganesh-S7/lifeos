@@ -76,6 +76,11 @@ test("phone chart selectors switch one panel without replacing data or desktop p
       assert.equal(panel.props.children, charts[index]);
       assert.match(panel.props.className, /md:contents/);
       assert.equal(panel.props.className.split(" ").includes("hidden"), item.value !== option.value);
+      const stable = ChartPanel({ value: item.value, children: charts[index], reserveSpace: true });
+      assert.equal(stable.props.children, charts[index]);
+      assert.match(stable.props.className, /col-start-1 row-start-1 md:visible/);
+      assert.equal(stable.props.className.split(" ").includes("invisible"), item.value !== option.value);
+      assert.equal(stable.props.className.split(" ").includes("hidden"), false);
     }
   }
 });

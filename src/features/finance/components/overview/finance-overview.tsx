@@ -13,7 +13,7 @@ import { categorySpending, financialSnapshot } from "../../utils/finance-calcula
 import { buildFinanceChartData } from "../../utils/finance-chart-data";
 import { monthlyActivityComparison, overallPositionComparison } from "../../utils/finance-comparisons";
 import { CategoryBreakdownChart } from "./category-breakdown-chart";
-import { ChartSwitcher } from "@/components/ui/chart-switcher";
+import { ChartPanel, ChartSwitcher } from "@/components/ui/chart-switcher";
 import { OverviewCategoryTrend } from "./overview-category-trend";
 import { FinanceCharts } from "./finance-charts";
 import { FinanceOverviewSkeleton } from "./finance-overview-skeleton";
@@ -313,10 +313,15 @@ function FinanceOverviewContent() {
                     >
                         <FinanceCharts data={chartData} owner={userId ?? undefined} revision={analyticsRevision} positionHistory={data.positionHistory ?? []} />
                     </ChartSwitcher>
-                    <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
-                        <CategoryBreakdownChart data={categories} />
-                        <OverviewCategoryTrend />
-                    </div>
+                    <ChartSwitcher label="Spending trends" options={[
+                        { value: "by-category", label: "By category" },
+                        { value: "monthly-trend", label: "Monthly trend" },
+                    ]}>
+                        <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
+                            <ChartPanel value="by-category" reserveSpace><CategoryBreakdownChart data={categories} /></ChartPanel>
+                            <ChartPanel value="monthly-trend" reserveSpace><OverviewCategoryTrend /></ChartPanel>
+                        </div>
+                    </ChartSwitcher>
                     <section className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5">
                         <div className="flex items-center justify-between">
                             <h2 className="text-sm font-semibold text-text-primary">Recent transactions</h2>

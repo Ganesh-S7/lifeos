@@ -56,9 +56,11 @@ export function ChartSwitcher({ label, options, children }: ChartSwitcherProps) 
 export function ChartPanel({
   value,
   children,
+  reserveSpace = false,
 }: {
   value: string;
   children: ReactNode;
+  reserveSpace?: boolean;
 }) {
   const selected = useContext(ChartSelection);
 
@@ -66,7 +68,8 @@ export function ChartPanel({
     <div
       className={cn(
         "min-w-0 md:contents",
-        selected !== null && selected !== value ? "hidden" : "block",
+        reserveSpace && "col-start-1 row-start-1 md:visible",
+        selected !== null && selected !== value ? (reserveSpace ? "invisible" : "hidden") : "block",
       )}
     >
       {children}

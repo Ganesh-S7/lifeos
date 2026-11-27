@@ -14,6 +14,7 @@ registerHooks({resolve(specifier,context,next){
  if(specifier==='react'&&context.parentURL?.startsWith('data:'))return next(specifier,{...context,parentURL:import.meta.url});
  if(specifier==='react'&&/\/(finance-cash-flow|category-breakdown-chart)\.tsx$/.test(context.parentURL??''))source=`export * from ${JSON.stringify(reactURL)};export function useState(value){return [typeof value==='boolean'?(${ref}.expanded??value):(${ref}.range??value),next=>{if(typeof next==='boolean')${ref}.expanded=next;else ${ref}.range=next;}];}`;
  else if(specifier==='@/features/dashboard/components/dashboard-history')source=`export function useWidgetResource(...args){${ref}.request=args;return ${ref}.resource;}`;
+ else if(specifier==='@/components/ui/dialog')source="import React from 'react';"+['Dialog','DialogTrigger','DialogHeader','DialogTitle','DialogDescription'].map(name=>`export const ${name}=({children,...props})=>React.createElement('div',props,children);`).join('')+`export const DialogContent=({children,...props})=>${ref}.dialogOpen?React.createElement('div',{...props,role:'dialog'},children):null;`;
  else if(specifier==='next/link')source="import React from 'react';export default function Link({children,...props}){return React.createElement('a',props,children);}";
  else if(specifier==='@/components/ui')source=['button','card','skeleton','content-skeletons','load-error'].map(name=>`export * from ${JSON.stringify(new URL('components/ui/'+name+'.tsx',root).href)};`).join('\n');
  else if(specifier==='recharts')source="import React from 'react';"+['Area','AreaChart','Bar','CartesianGrid','ComposedChart','Legend','Line','ResponsiveContainer','Tooltip','XAxis','YAxis'].map(name=>`export function ${name}(props){(${ref}.${name}??=[]).push(props);return React.createElement('div',null,props.children);}`).join('\n');
@@ -43,12 +44,38 @@ test('Cash Flow keeps loading, initial failure, empty and failed refresh states 
  capture.resource.data=[];assert.match(render(FinanceCashFlow,{}),/No income or expenses/);
  capture.resource.data=[{month:'2026-11',source:'live',income:0,expenses:0,savings:0}];assert.match(render(FinanceCashFlow,{}),/Saved results retained/);assert.ok(capture.ComposedChart);
 });
-test('ranked categories show top ten, stable ties, semantic icons, percentages and all-category expansion',()=>{
- reset();const data=Array.from({length:30},(_,i)=>({category:'Custom '+String(i).padStart(2,'0'),amount:30-i}));data[0]={category:'Rent',amount:1000};data[1]={category:'Groceries',amount:30};data[2]={category:'Food',amount:30};const input=JSON.stringify(data);
- let html=render(CategoryBreakdownChart,{data:[...data].reverse()});assert.equal((html.match(/<li /g)||[]).length,10);assert.match(html,/View all categories \(30\)/);assert.ok(html.indexOf('Rent')<html.indexOf('Food'));assert.ok(html.indexOf('Food')<html.indexOf('Groceries'));assert.match(html,/lucide-house/);assert.match(html,/bg-primary/);assert.equal(JSON.stringify(data),input);
- capture.expanded=true;html=render(CategoryBreakdownChart,{data});assert.equal((html.match(/<li /g)||[]).length,30);assert.match(html,/Show top 10/);
- assert.match(render(CategoryBreakdownChart,{data:[]}),/No expenses recorded/);assert.doesNotMatch(render(CategoryBreakdownChart,{data:[{category:'Zero',amount:0}]}),/NaN|Infinity/);
+test('ranked category preview stays at six while the bounded dialog retains every category',()=>{
+ for(const count of [0,1,6,7,15,30,50]){
+  reset();const data=Array.from({length:count},(_,i)=>({category:'Custom '+String(i).padStart(2,'0'),amount:(count-i)/10}));
+  if(count>2){data[0]={category:'Rent',amount:1000};data[1]={category:'Groceries',amount:30};data[2]={category:'Food',amount:30};}
+  const input=JSON.stringify(data);const html=render(CategoryBreakdownChart,{data:[...data].reverse()});
+  assert.equal((html.match(/<li /g)||[]).length,Math.min(6,count));
+  if(!count){assert.match(html,/No expenses recorded/);continue;}
+  assert.ok(html.includes(`View all categories (${count})`));
+  if(count>2){assert.ok(html.indexOf('Rent')<html.indexOf('Food'));assert.ok(html.indexOf('Food')<html.indexOf('Groceries'));assert.match(html,/lucide-house/);}
+  capture.dialogOpen=true;const open=render(CategoryBreakdownChart,{data});
+  const dialog=open.slice(open.indexOf('role="dialog"'));
+  assert.equal((dialog.match(/<li /g)||[]).length,count);
+  for(const item of data)assert.ok(dialog.includes(item.category));
+  assert.match(open,/max-h-\[calc\(100dvh-2rem\)\]/);assert.match(open,/min-h-0 overflow-y-auto/);
+  assert.match(dialog,/All spending category totals/);assert.match(dialog,/bg-primary/);
+  assert.equal(JSON.stringify(data),input);
+ }
+ reset();const zero=render(CategoryBreakdownChart,{data:[{category:'Zero',amount:0}]});assert.doesNotMatch(zero,/NaN|Infinity/);
 });
+
+test('spending trends reuse mounted mobile panels and the separate desktop cards',()=>{
+ const source=readFileSync(new URL('features/finance/components/overview/finance-overview.tsx',root),'utf8');
+ assert.match(source,/<ChartSwitcher label="Spending trends"/);
+ assert.match(source,/value: "by-category", label: "By category"/);
+ assert.match(source,/value: "monthly-trend", label: "Monthly trend"/);
+ assert.match(source,/grid-cols-1 items-stretch gap-4 xl:grid-cols-2/);
+ assert.match(source,/<ChartPanel value="by-category" reserveSpace><CategoryBreakdownChart data=\{categories\}/);
+ assert.match(source,/<ChartPanel value="monthly-trend" reserveSpace><OverviewCategoryTrend/);
+ assert.equal((source.match(/<OverviewCategoryTrend/g)||[]).length,1);
+ assert.equal((source.match(/<CategoryBreakdownChart/g)||[]).length,1);
+});
+
 test('net-worth history renders empty, single recorded value/date and multiple-point chart states',()=>{
  reset();const data=[{month:'Nov',income:0,expenses:0,netWorth:999}];const point={recordedAt:'2026-11-01T12:00:00Z',bank:100,investments:25,debt:5};
  assert.match(render(FinanceCharts,{data,today:new Date("2026-11-27T12:00:00Z"),positionHistory:[]}),/after the first snapshot/);
