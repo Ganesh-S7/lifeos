@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import { AuthFormCard } from "@/features/auth/components/auth-form-card";
 import { useRouter } from "next/navigation";
@@ -109,6 +110,12 @@ export default function LoginPage() {
                     {...register("password")}
                     error={errors.password?.message}
                 />
+
+                <div className="flex justify-end">
+                    <Link href="/forgot-password" className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-2">
+                        Forgot password?
+                    </Link>
+                </div>
 
                 {serverError && (
                     <div

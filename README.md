@@ -344,13 +344,25 @@ email uniqueness is enforced by Better Auth and the existing MySQL unique index.
 Dashboard and API session checks and Health/Finance ownership filtering remain
 unchanged. See [Better Auth cookies](https://better-auth.com/docs/concepts/cookies).
 
-Email delivery is **not configured**. Verification and password-reset endpoints
-exist in the installed library, but their send operations are unavailable without
-senders. Email verification is not mandatory, and users can currently register
-and sign in with an unverified email. Before calling public registration fully
-production-ready, select an email provider and implement verified ownership,
-verification/resend and recovery UI, expiry/replay tests, abuse controls and
-privacy-safe delivery diagnostics. Never log tokens or verification/reset URLs.
+Password recovery uses Better Auth and Resend. Set the following server-only
+variables in local development and in the intended Vercel environment:
+
+```dotenv
+RESEND_API_KEY=
+RESEND_FROM_EMAIL="LifeOS <no-reply@example.com>"
+```
+
+Verify your sender domain in Resend, use a sending API key and replace the
+example address with a sender on that domain. Keep click tracking off for the
+sender domain so recovery links point directly to LifeOS. Set the canonical
+HTTPS `BETTER_AUTH_URL` for Vercel Production and redeploy after configuring the
+variables. Use an isolated sender/key and test account for Preview checks.
+Production rejects Resend's test sender. Delivery uses Next.js `after()` and
+logs only fixed error messages. Recovery links expire after one hour, are
+single-use and revoke existing sessions on successful reset.
+
+Email ownership verification and verification email delivery are still separate
+from recovery. Signup and sign-in continue to allow unverified addresses.
 
 On a real HTTPS deployment, inspect signup/sign-in and logout Set-Cookie headers
 in browser developer tools. Record only Secure, HttpOnly, SameSite, Path and

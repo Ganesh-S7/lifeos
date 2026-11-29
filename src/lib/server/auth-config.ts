@@ -70,6 +70,8 @@ export function authOptions(env: AuthEnvironment = process.env) {
             minPasswordLength: 8,
             maxPasswordLength: 128,
             requireEmailVerification: false,
+            resetPasswordTokenExpiresIn: 3600,
+            revokeSessionsOnPasswordReset: true,
         },
         advanced: {
             useSecureCookies: secure,

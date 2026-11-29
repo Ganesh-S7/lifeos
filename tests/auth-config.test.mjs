@@ -313,6 +313,12 @@ registerHooks({
             const stubs = {
                 "dotenv/config": "export {};",
                 "./prisma": "export const prisma = {};",
+                "next/server": `export function after(callback) {
+                    globalThis[Symbol.for(${JSON.stringify(key)})].after = callback;
+                }`,
+                "./server/password-reset-email": `export function sendPasswordResetEmail(...args) {
+                    globalThis[Symbol.for(${JSON.stringify(key)})].delivery = args;
+                }`,
                 "better-auth": `export function betterAuth(options) {
                     globalThis[Symbol.for(${JSON.stringify(key)})].options = options;
                     return { options };
@@ -333,7 +339,7 @@ registerHooks({
     },
 });
 
-test("auth.ts passes the validated configuration to Better Auth with the unchanged MySQL adapter", async () => {
+test("auth.ts enables atomic MySQL recovery and schedules delivery after the response", async () => {
     const saved = {
         NODE_ENV: process.env.NODE_ENV,
         BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
@@ -349,7 +355,14 @@ test("auth.ts passes the validated configuration to Better Auth with the unchang
         assert.equal(capture.options.advanced.useSecureCookies, true);
         assert.equal(capture.options.rateLimit.storage, "database");
         assert.deepEqual(capture.options.advanced.ipAddress.ipAddressHeaders, ["x-vercel-forwarded-for"]);
-        assert.deepEqual(capture.adapter, { provider: "mysql" });
+        assert.deepEqual(capture.adapter, { provider: "mysql", transaction: true });
+        assert.equal(capture.options.emailAndPassword.resetPasswordTokenExpiresIn, 3600);
+        assert.equal(capture.options.emailAndPassword.revokeSessionsOnPasswordReset, true);
+        const url = `${canonical}/api/auth/reset-password/synthetic?callbackURL=%2Freset-password`;
+        await capture.options.emailAndPassword.sendResetPassword({ user: { email: "fixture@example.invalid" }, url });
+        assert.equal(capture.delivery, undefined);
+        await capture.after();
+        assert.deepEqual(capture.delivery, ["fixture@example.invalid", url]);
     } finally {
         for (const [name, value] of Object.entries(saved)) {
             if (value === undefined) {

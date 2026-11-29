@@ -48,3 +48,12 @@ export const loginSchema = z.object({
 export type SignUpFormValues = z.infer<typeof signUpSchema>;
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
+
+export const forgotPasswordSchema = loginSchema.pick({ email: true });
+export const resetPasswordSchema = z.object({
+    password: signUpSchema.shape.password,
+    confirmPassword: signUpSchema.shape.confirmPassword,
+}).refine(({ password, confirmPassword }) => password === confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+});
