@@ -99,22 +99,23 @@ export default function LoginPage() {
                     error={errors.email?.message}
                 />
 
-                <Input
-                    label="Password"
-                    type="password"
-                    placeholder="Enter your password"
-                    autoComplete="current-password"
-                    maxLength={128}
-                    required
-                    disabled={isSubmitting}
-                    {...register("password")}
-                    error={errors.password?.message}
-                />
-
-                <div className="flex justify-end">
-                    <Link href="/forgot-password" className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-2">
-                        Forgot password?
-                    </Link>
+                <div className="min-w-0">
+                    <Input
+                        label="Password"
+                        type="password"
+                        placeholder="Enter your password"
+                        autoComplete="current-password"
+                        maxLength={128}
+                        required
+                        disabled={isSubmitting}
+                        {...register("password")}
+                        error={errors.password?.message}
+                    />
+                    <div className="flex justify-end">
+                        <Link href="/forgot-password" className="inline-flex min-h-11 items-start rounded-sm pt-1 text-sm font-medium text-primary hover:underline focus-visible:outline-2">
+                            Forgot password?
+                        </Link>
+                    </div>
                 </div>
 
                 {serverError && (

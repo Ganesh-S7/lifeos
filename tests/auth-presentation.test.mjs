@@ -22,11 +22,10 @@ const stubs = {
 registerHooks({
     resolve(specifier, context, nextResolve) {
         let stub = stubs[specifier];
-        if (specifier === "react" && context.parentURL?.endsWith("/auth-showcase.tsx")) stub = `export * from ${react};import {useState as real,useRef as realRef,useEffect as realEffect,useReducer as realReducer} from ${react};
+        if (specifier === "react" && context.parentURL?.endsWith("/auth-showcase.tsx")) stub = `export * from ${react};import {useState as real,useRef as realRef,useEffect as realEffect} from ${react};
             export const useState=initial=>{if(!${ref}.carouselInvoke)return real(initial);const key=typeof initial==='number'?'slide':typeof initial==='boolean'?'rotationPaused':'announcement';return [${ref}[key],value=>{${ref}[key]=typeof value==='function'?value(${ref}[key]):value;}];};
-            export const useRef=initial=>${ref}.carouselInvoke?{current:initial}:realRef(initial);
-            export const useEffect=(...args)=>${ref}.carouselInvoke?undefined:realEffect(...args);
-            export const useReducer=(...args)=>${ref}.carouselInvoke?[0,()=>{${ref}.clockResets++;}]:realReducer(...args);`;
+            export const useRef=initial=>${ref}.carouselInvoke?{current:{reset:()=>${ref}.clockResets++,setPaused:value=>${ref}.playback.push(value)}}:realRef(initial);
+            export const useEffect=(...args)=>${ref}.carouselInvoke?undefined:realEffect(...args);`;
         if (specifier === "react" && /\/(login|signup)\/page\.tsx$/.test(context.parentURL || "")) stub = `export * from ${react};export const useState=()=>[${ref}.error,value=>{${ref}.error=value;}];`;
         if (stub) return { url: `data:text/javascript,${encodeURIComponent(stub)}`, shortCircuit: true };
         const file = specifier.startsWith("@/") ? new URL(specifier.slice(2), root)
@@ -53,7 +52,7 @@ const { loginSchema, signUpSchema } = await import("../src/features/auth/schemas
 const html = Page => renderToStaticMarkup(Page());
 const submit = Page => Page().props.children.props.onSubmit();
 
-beforeEach(() => Object.assign(boundary, { calls: [], routes: [], refreshes: 0, error: "", errors: {}, pending: false, failure: false, responseError: null, carouselInvoke: false, slide: 0, rotationPaused: false, announcement: "", clockResets: 0,
+beforeEach(() => Object.assign(boundary, { calls: [], routes: [], refreshes: 0, error: "", errors: {}, pending: false, failure: false, responseError: null, carouselInvoke: false, slide: 0, rotationPaused: false, announcement: "", clockResets: 0, playback: [],
     values: { name: " Alex Morgan ", email: " Alex@EXAMPLE.TEST ", password: "test-password-123", confirmPassword: "test-password-123" } }));
 
 test("both pages share the labelled form card, existing field requirements and alternate auth destinations", () => {
@@ -69,6 +68,13 @@ test("both pages share the labelled form card, existing field requirements and a
     }
     assert.match(html(LoginPage), /autoComplete="current-password"/);
     assert.match(html(SignUpPage), /autoComplete="new-password"/);
+});
+
+test("the right-aligned recovery link shares the login password row and precedes submit", () => {
+    const markup = html(LoginPage);
+    assert.match(markup, /autoComplete="current-password"[^>]*><\/div><div class="flex justify-end"><a href="\/forgot-password"/);
+    assert.ok(markup.indexOf('href="/forgot-password"') < markup.indexOf('type="submit"'));
+    assert.doesNotMatch(html(SignUpPage), /href="\/forgot-password"/);
 });
 
 test("login and signup preserve normalized payloads, successful redirects and router refresh", async () => {
@@ -149,6 +155,8 @@ test("showcase buttons select each slide, wrap in both directions and expose a s
     assert.equal((markup.match(/aria-hidden="false"/g) || []).length, 1);
     assert.equal((markup.match(/inert=""/g) || []).length, 2);
     assert.equal((markup.match(/aria-pressed="true"/g) || []).length, 1);
+    assert.match(markup, /class="activeIndicator" style="left:50%" aria-hidden="true"/);
+    assert.equal((markup.match(/class="indicatorFill"/g) || []).length, 1);
 });
 
 test("carousel supports arrow, Home and End keys without consuming modified shortcuts or unrelated keys", () => {
@@ -171,7 +179,8 @@ test("manual navigation resets the rotation clock, while pause/resume remains av
     assert.equal(boundary.rotationPaused, true);
     findControl(AuthShowcase(), "Resume automatic slide rotation").props.onClick();
     assert.equal(boundary.rotationPaused, false);
-    assert.equal(boundary.clockResets, 3);
+    assert.equal(boundary.clockResets, 1);
+    assert.deepEqual(boundary.playback, [true, false]);
     assert.match(renderToStaticMarkup(AuthShowcase()), /aria-live="off"/);
     assert.equal(boundary.announcement, "LifeOS Overview, slide 1 of 3");
 });

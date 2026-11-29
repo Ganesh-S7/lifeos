@@ -158,8 +158,21 @@
 }
 .carouselButton:hover, .indicator:hover { background: var(--surface-hover); color: var(--text-primary); }
 .carouselButton:focus-visible, .indicator:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.indicator span { width: 0.375rem; height: 0.375rem; border-radius: 999px; background: var(--text-muted); transition: width 150ms ease; }
-.indicator[aria-pressed="true"] span { width: 1.25rem; background: var(--brand); }
+.pagination { position: relative; display: flex; align-items: center; }
+.indicator > span { width: 0.375rem; height: 0.375rem; border-radius: 999px; background: var(--text-muted); }
+.activeIndicator {
+    position: absolute;
+    top: 50%;
+    width: 1.25rem;
+    height: 0.375rem;
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--brand) 65%, var(--surface));
+    pointer-events: none;
+    transition: left 250ms ease;
+}
+.indicatorFill { display: block; height: 100%; background: var(--brand); transform: scaleX(0); transform-origin: left; }
 .spendingRing { display: grid; place-items: center; width: 4.5rem; height: 4.5rem; flex-shrink: 0; border-radius: 50%; background: conic-gradient(var(--chart-income) 0% 46.36%, var(--chart-expenses) 46.36% 72.85%, var(--chart-savings) 72.85% 100%); }
 .spendingRing span { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--surface); font-size: 0.625rem; font-weight: 600; }
 
@@ -204,5 +217,7 @@
     .card { animation: none; }
     .card svg { animation: none; }
     .card input, .card button { transition: none; }
-    .slide, .carouselButton, .indicator, .indicator span { transition: none; }
+    .slide, .carouselButton, .indicator, .activeIndicator { transition: none; }
+    .activeIndicator { background: var(--brand); }
+    .indicatorFill { display: none; }
 }

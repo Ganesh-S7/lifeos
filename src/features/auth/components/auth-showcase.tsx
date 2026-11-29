@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleCheck, Flag, LayoutDashboard, Pause, Play } from "lucide-react";
 import { subscribeShowcaseAutoplay } from "./showcase-autoplay";
 import styles from "./auth-presentation.module.css";
@@ -71,16 +71,22 @@ export function AuthShowcase() {
     const [active, setActive] = useState(0);
     const [paused, setPaused] = useState(false);
     const [announcement, setAnnouncement] = useState("");
-    const [navigationVersion, resetClock] = useReducer((version: number) => version + 1, 0);
     const element = useRef<HTMLElement>(null);
+    const fill = useRef<HTMLSpanElement>(null);
+    const autoplay = useRef<ReturnType<typeof subscribeShowcaseAutoplay>>(null);
     useEffect(() => {
-        if (!element.current || paused) return;
-        return subscribeShowcaseAutoplay(element.current, () => setActive(current => (current + 1) % slides.length));
-    }, [navigationVersion, paused]);
+        if (!element.current || !fill.current || typeof fill.current.animate !== "function") return;
+        const clock = subscribeShowcaseAutoplay(element.current, fill.current, () => setActive(current => (current + 1) % slides.length));
+        autoplay.current = clock;
+        return () => {
+            clock.dispose();
+            autoplay.current = null;
+        };
+    }, []);
     function select(index: number) {
         setActive(index);
         setAnnouncement(`${slides[index]}, slide ${index + 1} of 3`);
-        resetClock();
+        autoplay.current?.reset();
     }
     function move(offset: number) { select((active + offset + slides.length) % slides.length); }
     function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -95,8 +101,16 @@ export function AuthShowcase() {
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-border-subtle px-2 py-1">
             <button type="button" className={styles.carouselButton} aria-label="Previous showcase slide" onClick={() => move(-1)}><ArrowLeft className="size-4" aria-hidden="true" /></button>
-            <div className="flex items-center justify-center">{slides.map((name, index) => <button key={name} type="button" className={styles.indicator} aria-label={`Show ${name}`} aria-pressed={active === index} onClick={() => select(index)}><span /></button>)}</div>
-            <div className="flex items-center"><button type="button" className={styles.carouselButton} aria-label={paused ? "Resume automatic slide rotation" : "Pause automatic slide rotation"} aria-pressed={paused} onClick={() => { setPaused(value => !value); resetClock(); }}>{paused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}</button><button type="button" className={styles.carouselButton} aria-label="Next showcase slide" onClick={() => move(1)}><ArrowRight className="size-4" aria-hidden="true" /></button></div>
+            <div className={styles.pagination}>
+                {slides.map((name, index) => <button key={name} type="button" className={styles.indicator} aria-label={`Show ${name}`} aria-pressed={active === index} onClick={() => select(index)}><span aria-hidden="true" /></button>)}
+                <span className={styles.activeIndicator} style={{ left: `${(active + 0.5) / slides.length * 100}%` }} aria-hidden="true">
+                    <span ref={fill} className={styles.indicatorFill} />
+                </span>
+            </div>
+            <div className="flex items-center"><button type="button" className={styles.carouselButton} aria-label={paused ? "Resume automatic slide rotation" : "Pause automatic slide rotation"} aria-pressed={paused} onClick={() => {
+                setPaused(!paused);
+                autoplay.current?.setPaused(!paused);
+            }}>{paused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}</button><button type="button" className={styles.carouselButton} aria-label="Next showcase slide" onClick={() => move(1)}><ArrowRight className="size-4" aria-hidden="true" /></button></div>
         </div>
         <p className="sr-only">Use the slide buttons or Left and Right arrow keys to explore. Home selects the first slide; End selects the last.</p>
         <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
